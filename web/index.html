@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Symptom Notebook</title>
+  <link rel="stylesheet" href="/static/style.css?v=7" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="title">
+      <p class="kicker">Personal record · <span id="today-label"></span></p>
+      <h1>Symptom Notebook</h1>
+      <p class="dek">A record of your days, read by statistics rather than guesswork.</p>
+    </div>
+    <nav class="tools">
+      <label class="diary">Demo diary
+        <select id="persona" aria-label="Synthetic demo diary"></select>
+      </label>
+      <button id="load" class="text-btn">Open</button>
+      <a id="report-link" class="report-link" href="/report?user=demo" target="_blank" rel="noopener">Visit report <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="col-record">
+      <section class="entry" aria-labelledby="h-today">
+        <div class="section-head">
+          <h2 id="h-today">Today</h2>
+          <input type="date" id="log-date" aria-label="Entry date" />
+        </div>
+        <p class="long-date" id="long-date"></p>
+        <textarea id="log-text" rows="4" placeholder="Write it the way you'd say it: fatigue 7, brain fog 5. Slept 5½ hours. Long walk to the pharmacy. Coffee, pasta. Took magnesium."></textarea>
+        <div class="entry-actions">
+          <button id="log-btn" class="ink-btn">Add to record</button>
+          <span id="log-result" class="log-result"></span>
+        </div>
+        <div id="progress" class="progress"></div>
+      </section>
+
+      <section class="record" aria-labelledby="h-record">
+        <div class="section-head">
+          <h2 id="h-record">The record</h2>
+          <span id="chart-sub" class="caption"></span>
+        </div>
+        <figure>
+          <div id="chart"></div>
+          <figcaption class="legend">
+            <span><i class="k-line"></i>worst symptom, 0–10</span>
+            <span><i class="k-dot"></i>flare day</span>
+            <span><i class="k-bar"></i>exertion</span>
+            <span><i class="k-flag"></i>flagged for doctor</span>
+            <span id="legend-exp" hidden><i class="k-exp"></i><span id="legend-exp-label"></span></span>
+          </figcaption>
+        </figure>
+        <p class="caption" id="chart-note">Click any day to flag it for your next appointment.</p>
+
+        <div class="ledger-wrap">
+        <table class="ledger" aria-label="Daily log">
+          <thead>
+            <tr><th>Date</th><th class="num">Worst</th><th>Symptoms</th><th class="num">Sleep</th><th class="num">Exert.</th><th>Food &amp; meds</th><th class="flag-col"><span class="sr">Flag</span></th></tr>
+          </thead>
+          <tbody id="ledger"></tbody>
+        </table>
+        </div>
+      </section>
+    </div>
+
+    <aside class="col-notes">
+      <section class="questions" aria-labelledby="h-q">
+        <h2 id="h-q">Questions</h2>
+        <div id="messages" class="transcript" aria-live="polite"></div>
+        <form id="chat-form" class="ask">
+          <label for="chat-input" class="sr">Ask about your record</label>
+          <input id="chat-input" autocomplete="off" placeholder="Ask about your record…" />
+          <button type="submit" class="text-btn">Ask</button>
+        </form>
+        <div id="suggestions" class="suggestions">
+          <span class="caption">Try asking</span>
+          <button>What tends to come before my bad days?</button>
+          <button>Did magnesium help my fatigue?</button>
+          <button>Does red wine trigger my headaches?</button>
+          <button>For me a bad day is when brain fog is 6 or more</button>
+          <button>Should I stop taking my meds?</button>
+        </div>
+      </section>
+
+      <section class="memory" aria-labelledby="h-mem">
+        <h2 id="h-mem">What the notebook remembers</h2>
+        <ol id="facts" class="facts"></ol>
+        <details class="history">
+          <summary>Change history</summary>
+          <ul id="events" class="events"></ul>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="colophon">
+    <p>Not medical advice. This demo uses synthetic diaries only. If you have urgent symptoms, contact emergency services.</p>
+    <p>Every number shown is computed by code and checked before you see it. <span id="mode"></span></p>
+  </footer>
+  <script src="/static/app.js?v=5"></script>
+</body>
+</html>

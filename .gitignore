@@ -1,0 +1,20 @@
+# secrets and local state
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.claude/
+backup_*.zip
+
+# local database and declared profile: never committed
+*.db
+data/*
+!data/seed/
+!data/seed/**
+!data/weather_cache.json
+!data/.gitkeep
+
+# raw media stays on the device
+media/

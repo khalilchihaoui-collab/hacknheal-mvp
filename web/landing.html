@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F766E">
+<title>Wa3y · démonstration</title>
+<style>
+  :root{--accent:#0F766E;--accent-ink:#0B5A54;--ink:#14181D;--muted:#6B7280;
+        --line:#E3E1DC;--bg:#F4F3EF;--panel:#fff}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Tahoma,sans-serif;
+       display:grid;place-items:center;padding:24px}
+  main{width:100%;max-width:420px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:6px}
+  .brand img{width:34px;height:34px;border-radius:9px}
+  .lead{margin:0 0 22px;color:var(--muted);font-size:14px}
+  a.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+         padding:16px 18px;margin-bottom:12px;text-decoration:none;color:inherit;
+         box-shadow:0 1px 2px rgba(16,24,40,.05)}
+  a.card:active{transform:scale(.99)}
+  a.card strong{display:block;font-size:17px;margin-bottom:3px}
+  a.card span{display:block;font-size:13px;color:var(--muted)}
+  a.card .arrow{float:inline-end;color:var(--accent);font-weight:700}
+  .ar{direction:rtl;text-align:right;font-family:"Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif}
+  footer{margin-top:18px;font-size:12px;color:var(--muted);line-height:1.6}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;
+        background:#E6F2F0;color:var(--accent-ink);border:1px solid #CFE5E1;margin-bottom:14px}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img id="logo" alt="" hidden><span id="brandName">Wa3y</span></div>
+  <span class="pill">Hack’N’Heal 2026 · Track 02 · Area A</span>
+  <p class="lead">Le journal rapporte. Il ne mesure pas, il ne conclut pas.
+    Démonstration avec un patient synthétique (Ali, 47 ans, diabète de type 2).</p>
+
+  <a class="card ar" href="/patient">
+    <strong>أنا المريض <span class="arrow">‹</span></strong>
+    <span>سجّل نهارك بالدارجة: احكي، ولا اختار من الأيقونات.</span>
+  </a>
+
+  <a class="card" href="/clinician">
+    <strong>Revue clinicien <span class="arrow">›</span></strong>
+    <span>La carte structurée, puis un fil de réponses en blocs — jamais de prose.</span>
+  </a>
+
+  <footer>
+    Données synthétiques · aucun diagnostic, aucune dose, aucune prédiction de poussée.
+    Tout tourne sur un seul appareil ; le mode hors ligne est le mode de démonstration.
+  </footer>
+</main>
+<script>
+  fetch("/api/brand").then(r => r.json()).then(b => {
+    document.getElementById("brandName").textContent = b.name || "Wa3y";
+    if (b.logo) { const i = document.getElementById("logo"); i.src = b.logo; i.hidden = false; }
+    document.title = (b.name || "Wa3y") + " · démonstration";
+  }).catch(() => {});
+</script>
+</body>
+</html>
