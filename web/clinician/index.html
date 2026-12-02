@@ -1,86 +1,113 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F766E">
-<title>Revue clinicien</title>
+<title>Wa3y · Revue clinicien</title>
+<link rel="stylesheet" href="/static/shared/app.css">
 <link rel="stylesheet" href="/static/clinician/clinician.css">
 </head>
 <body>
-<div class="app">
+<a class="skip-link" href="#main" data-i18n="clin_skip">Aller au contenu</a>
 
-  <header class="topbar">
-    <a class="brand" href="/patient">
+<div class="clin-shell">
+  <header class="clin-topbar">
+    <a class="brand" href="/" aria-label="Wa3y">
       <img id="logo" alt="" hidden>
       <span id="brandName">Wa3y</span>
     </a>
-    <nav class="toggle" aria-label="Espace">
-      <a href="/patient">Patient</a>
-      <span class="on" aria-current="page">Clinicien</span>
-    </nav>
+    <div class="clin-top-actions">
+      <span class="badge demo-badge" data-i18n="demo_badge">Démonstration</span>
+      <nav class="role-switch" aria-label="Espace">
+        <a href="/patient" data-i18n="nav_patient">Patient</a>
+        <span class="on" aria-current="page" data-i18n="clin_review">Revue clinicien</span>
+      </nav>
+      <button id="printBtn" class="btn ghost small" type="button" data-i18n="clin_print">Imprimer / PDF</button>
+    </div>
   </header>
 
-  <div class="subbar">
-    <div class="who">
-      <strong>Consultation</strong>
-      <span id="patientName">—</span>
-      <span class="dot">·</span>
+  <div class="clin-subbar">
+    <div class="sub-item">
+      <span class="sub-label" data-i18n="clin_patient">Patient</span>
+      <strong id="patientName">—</strong>
+    </div>
+    <div class="sub-item">
+      <span class="sub-label" data-i18n="clin_period">Période</span>
       <span id="periodLabel">—</span>
     </div>
-    <span class="badge" title="La séparation des rôles est simulée pour la démonstration">session simulée</span>
+    <div class="sub-item">
+      <span class="sub-label" data-i18n="clin_coverage">Couverture</span>
+      <span id="coverageLabel">—</span>
+    </div>
+    <span class="badge amber" data-i18n="clin_session">Session simulée</span>
   </div>
 
-  <main id="scroll">
-    <section id="card" class="card" aria-live="polite">
-      <div class="skel"></div><div class="skel short"></div><div class="skel"></div>
-    </section>
-    <section id="thread" class="thread" aria-live="polite"></section>
+  <main id="main" class="clin-main">
+    <aside class="clin-rail">
+      <section id="profileCard" class="card" aria-live="polite">
+        <div class="skeleton"></div><div class="skeleton short"></div>
+      </section>
+      <section id="bodyCard" class="card">
+        <h2 data-i18n="clin_body_map">Carte du corps</h2>
+        <p class="small muted" data-i18n="clin_body_sub">Zones rapportées dans les événements. Touchez une zone pour filtrer.</p>
+        <div id="bodyMapHost"></div>
+        <button id="bodyClear" class="btn quiet small" type="button" data-i18n="clin_clear_filter" hidden>Effacer le filtre</button>
+      </section>
+      <section id="deidCard" class="card">
+        <h2 data-i18n="clin_deid">Données envoyées au modèle</h2>
+        <p class="small muted" data-i18n="clin_deid_short">Voir ce qui part, et ce qui reste sur l’appareil.</p>
+        <button id="deidBtn" class="btn ghost small" type="button" data-i18n="clin_deid_open">Ouvrir le panneau</button>
+      </section>
+    </aside>
+
+    <div class="clin-content">
+      <section id="briefCard" class="card brief-card" aria-live="polite" aria-labelledby="briefHeading">
+        <div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>
+      </section>
+
+      <section id="timelineSection" class="card" aria-labelledby="timelineHeading">
+        <div class="spread">
+          <div>
+            <h2 id="timelineHeading" data-i18n="clin_timeline">Chronologie</h2>
+            <p class="small muted" data-i18n="clin_timeline_sub">Les jours les plus récents, avec leurs pièces jointes.</p>
+          </div>
+          <span id="timelineCount" class="pill">—</span>
+        </div>
+        <div id="timeline" class="clin-timeline"></div>
+      </section>
+
+      <section id="askSection" class="card" aria-labelledby="askHeading">
+        <div class="spread">
+          <div>
+            <h2 id="askHeading" data-i18n="clin_ask_title">Questions structurées</h2>
+            <p class="small muted" data-i18n="clin_ask_sub">Les réponses restent des blocs : récapitulatif, événements, observations, points d’attention, informations manquantes.</p>
+          </div>
+          <button id="clearThread" class="btn quiet small" type="button" data-i18n="clin_clear_thread">Effacer le fil</button>
+        </div>
+        <div id="thread" class="clin-thread" aria-live="polite"></div>
+        <div class="chips" id="chips">
+          <button type="button" data-q="Quels sont les motifs rapportés ?" data-i18n="clin_chip_motifs">Motifs</button>
+          <button type="button" data-q="Quelle est l’évolution sur les 14 derniers jours ?" data-i18n="clin_chip_evolution">Évolution</button>
+          <button type="button" data-q="Qu’est-ce qui n’est pas rapporté ?" data-i18n="clin_chip_missing">Non rapporté</button>
+          <button type="button" data-q="Quelles sont les limites et les sources ?" data-i18n="clin_chip_limits">Limites</button>
+          <button type="button" data-q="Montre-moi le 14 novembre" data-i18n="clin_chip_day">14 novembre</button>
+          <button type="button" data-q="Qu’est-ce qui a précédé les vertiges ?" data-i18n="clin_chip_chain">Chaîne du contexte</button>
+        </div>
+        <form id="askForm" class="ask-form" autocomplete="off">
+          <label class="sr-only" for="askInput" data-i18n="clin_ask_placeholder">Demander : …</label>
+          <input id="askInput" maxlength="500" data-i18n-placeholder="clin_ask_placeholder" placeholder="Demander : …">
+          <button class="btn" type="submit" data-i18n="clin_ask_send">Envoyer</button>
+        </form>
+      </section>
+    </div>
   </main>
 
-  <footer class="composer">
-    <div class="chips" id="chips">
-      <button data-q="Quels sont les motifs rapportés ?">Motifs</button>
-      <button data-q="Quelle est l’évolution sur les 14 derniers jours ?">Évolution</button>
-      <button data-q="Qu’est-ce qui n’est pas rapporté ?">Non rapporté</button>
-      <button data-q="Quelles sont les limites et les sources ?">Limites</button>
-    </div>
-    <form id="askForm" autocomplete="off">
-      <input id="askInput" placeholder="Demander : …" aria-label="Poser une question" maxlength="500">
-      <button type="submit" aria-label="Envoyer">➤</button>
-    </form>
-    <p id="offlineNote" class="offline-note" hidden>
-      Hors ligne · réponses déterministes, rien ne quitte l’appareil.
-    </p>
-    <button id="deidBtn" class="link" type="button">Données envoyées au modèle</button>
+  <footer class="clin-footer">
+    <p class="small muted" data-i18n="clin_footer">Journal personnel auto-déclaré. Ce n’est pas un diagnostic et cela ne modifie pas le traitement.</p>
   </footer>
 </div>
 
-<div id="mediaModal" class="modal" hidden>
-  <div class="modal-card media-card">
-    <button class="close" data-close aria-label="Fermer">✕</button>
-    <div id="mediaBody"></div>
-  </div>
-</div>
-
-<div id="deidModal" class="modal" hidden>
-  <div class="modal-card">
-    <button class="close" data-close aria-label="Fermer">✕</button>
-    <h2>Données envoyées au modèle</h2>
-    <p class="muted small">Ce panneau est la preuve de la frontière : à gauche ce qui part, à droite ce qui reste sur l’appareil.</p>
-    <div class="deid">
-      <div>
-        <h3>Envoyé</h3>
-        <pre id="deidSent"></pre>
-      </div>
-      <div>
-        <h3>Retenu sur l’appareil</h3>
-        <ul id="deidRetained"></ul>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script src="/static/clinician/clinician.js"></script>
+<script type="module" src="/static/clinician/clinician.js"></script>
 </body>
 </html>

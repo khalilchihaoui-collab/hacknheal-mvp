@@ -5,76 +5,170 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F766E">
 <title>وعي · اليوم</title>
+<link rel="stylesheet" href="/static/shared/app.css">
 <link rel="stylesheet" href="/static/patient/patient.css">
 </head>
 <body>
-<div class="app">
+<a class="skip-link" href="#main" data-i18n="nav_today">اليوم</a>
 
-  <header class="topbar">
-    <div class="brand">
+<div class="patient-shell">
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="Wa3y">
       <img id="logo" alt="" hidden>
       <span id="brandName">وعي</span>
+    </a>
+    <div class="header-tools">
+      <span class="badge demo-badge" data-i18n="demo_badge">نسخة تجريبية</span>
+      <label class="lang-picker">
+        <span class="sr-only" data-i18n="language">اللغة</span>
+        <select id="langSelect" aria-label="اللغة"></select>
+      </label>
     </div>
-    <nav class="toggle" aria-label="الفضاء">
-      <span class="on">أنا</span>
-      <a href="/clinician">الطبيب</a>
-    </nav>
   </header>
 
-  <main id="scroll">
-    <section class="hello">
-      <h1>كيفاش تحس روحك اليوم؟</h1>
-      <p class="muted" id="dateLine">—</p>
-    </section>
-
-    <section class="mic-wrap">
-      <button id="micBtn" class="mic" aria-label="احكي">
-        <span class="mic-icon">🎙</span>
-        <span class="mic-label">احكي</span>
-      </button>
-      <p class="hint" id="micHint">ولا اكتب تحت، كيما تحب</p>
-    </section>
-
-    <section class="grid" id="grid" aria-label="زيد حاجة">
-      <button data-type="symptome" data-label="وجيعة"><span>🩹</span>وجيعة</button>
-      <button data-type="insuline" data-label="إنسولين"><span>💉</span>إنسولين</button>
-      <button data-type="repas" data-label="ماكلة"><span>🍽</span>ماكلة</button>
-      <button data-type="glycemie" data-label="سكّر الدم"><span>🩸</span>سكّر الدم</button>
-      <button data-type="mesure" data-label="تصويرة"><span>📷</span>تصويرة</button>
-      <button data-type="autre" data-label="أخرى"><span>➕</span>أخرى</button>
-    </section>
-
-    <section class="write">
-      <label class="sr" for="note">اكتب هنا</label>
-      <textarea id="note" rows="3" maxlength="900" placeholder="مثال: نمت 3 سوايع، خذيت إنسولين، و بعدها حسيت بدوخة…"></textarea>
-      <div class="write-row">
-        <button id="sendBtn" class="primary">سجّل اليوم</button>
-        <span id="status" class="status" role="status"></span>
+  <main id="main" class="app-main">
+    <section id="view-today" class="view" aria-labelledby="todayHeading">
+      <div class="hero">
+        <p class="eyebrow" id="dateLine">—</p>
+        <h1 id="todayHeading" data-i18n="today_question">كيفاش تحس روحك اليوم؟</h1>
+        <p class="hero-sub" data-i18n="today_sub">سجّل اللي تحب، بلا ما تكمّل كل شي.</p>
       </div>
+
+      <div id="onboardingCard" class="notice-card" hidden>
+        <div>
+          <strong data-i18n="onboarding_title">قبل ما نبدأو</strong>
+          <p class="small muted" data-i18n="onboarding_intro">وعي يخليك تسجّل نهارك بكلامك.</p>
+        </div>
+        <button id="onboardingBtn" class="btn small" data-i18n="onboarding_start">نبدأ</button>
+      </div>
+
+      <section class="voice-card" aria-labelledby="voiceTitle">
+        <div class="spread">
+          <div>
+            <h2 id="voiceTitle" data-i18n="mic">احكي</h2>
+            <p class="small muted" data-i18n="mic_hint">احكي بالدارجة، بالفرنسية ولا بالإنجليزية.</p>
+          </div>
+          <label class="voice-lang">
+            <span class="sr-only" data-i18n="mic_language">لغة الكلام</span>
+            <select id="voiceLang">
+              <option value="ar-TN">الدارجة</option>
+              <option value="fr-FR">Français</option>
+              <option value="en-US">English</option>
+              <option value="auto" data-i18n="mic_auto">تلقائي</option>
+            </select>
+          </label>
+        </div>
+        <button id="micBtn" class="mic-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
+          <span data-i18n="mic">احكي</span>
+        </button>
+        <p id="micHint" class="small muted center" data-i18n="mic_hint">احكي بالدارجة…</p>
+      </section>
+
+      <section class="quick-section" aria-labelledby="quickTitle">
+        <div class="spread">
+          <h2 id="quickTitle" data-i18n="add">زيد</h2>
+          <span class="tiny muted" data-i18n="optional">اختياري</span>
+        </div>
+        <div class="quick-grid" id="quickGrid">
+          <button data-type="symptome" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z"/></svg>
+            <span data-i18n="quick_symptom">وجيعة</span>
+          </button>
+          <button data-type="insuline" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 2-4 4M16 4l4 4M14 6 6 14l-2 6 6-2 8-8M8 16l-2-2"/></svg>
+            <span data-i18n="quick_insulin">إنسولين</span>
+          </button>
+          <button data-type="repas" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M6 12v9M17 3c-2 2-2 5-2 7s1 2 2 2 2 0 2-2-1-5-2-7ZM17 12v9"/></svg>
+            <span data-i18n="quick_meal">ماكلة</span>
+          </button>
+          <button data-type="glycemie" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11Z"/><path d="M9 14h6"/></svg>
+            <span data-i18n="quick_glucose">سكّر الدم</span>
+          </button>
+          <button data-type="mesure" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4V8Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            <span data-i18n="quick_photo">تصويرة</span>
+          </button>
+          <button data-type="autre" class="quick-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="quick_other">أخرى</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="write-card" aria-labelledby="writeTitle">
+        <h2 id="writeTitle" class="sr-only" data-i18n="note">ملاحظة</h2>
+        <label class="sr-only" for="note" data-i18n="note">ملاحظة</label>
+        <textarea id="note" rows="3" maxlength="900" data-i18n-placeholder="write_placeholder"></textarea>
+        <div class="spread">
+          <span id="status" class="status" role="status" aria-live="polite"></span>
+          <button id="sendBtn" class="btn" data-i18n="save_day">سجّل اليوم</button>
+        </div>
+      </section>
+
+      <section class="day-card" aria-labelledby="dayTitle">
+        <div class="spread">
+          <h2 id="dayTitle" data-i18n="today_log">الجرد متاع اليوم</h2>
+          <span id="dayCount" class="pill">—</span>
+        </div>
+        <ul id="timeline" class="timeline"></ul>
+        <p id="emptyDay" class="empty" hidden data-i18n="no_data">ما فماش معطيات اليوم.</p>
+      </section>
+
+      <section class="privacy-card">
+        <p class="small" data-i18n="privacy_note">هذا جرد شخصي. ماهوش تشخيص ولا نصيحة طبية.</p>
+        <p class="small muted" data-i18n="emergency_note">كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.</p>
+      </section>
     </section>
 
-    <section class="day">
-      <h2>الجرد متاع اليوم</h2>
-      <ul id="timeline" class="timeline"></ul>
-      <p id="emptyDay" class="muted small" hidden>ما فماش معطيات اليوم. احكي ولا اختار من فوق.</p>
+    <section id="view-journal" class="view" aria-labelledby="journalHeading" hidden>
+      <div class="page-head">
+        <h1 id="journalHeading" data-i18n="journal_title">الجرد</h1>
+        <p class="muted" data-i18n="journal_sub">كل نهار، بالأحداث و التصاور.</p>
+      </div>
+      <div id="journalList" class="journal-list"></div>
     </section>
 
-    <p class="disclaimer">
-      ملاحظة: هذي ملاحظات شخصية برك. ماهيش تشخيص ولا نصيحة طبية، و ما تبدّلش الدوا.
-      كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.
-    </p>
+    <section id="view-documents" class="view" aria-labelledby="documentsHeading" hidden>
+      <div class="page-head">
+        <h1 id="documentsHeading" data-i18n="documents_title">الوثائق و التصاور</h1>
+        <p class="muted" data-i18n="documents_sub">تحاليل، وصفات، تصاور أحداث، ولا PDF.</p>
+      </div>
+      <div id="uploadCard" class="card"></div>
+      <div id="documentList" class="doc-list"></div>
+    </section>
+
+    <section id="view-profile" class="view" aria-labelledby="profileHeading" hidden>
+      <div class="page-head">
+        <h1 id="profileHeading" data-i18n="profile_title">ملفي</h1>
+        <p class="muted" data-i18n="profile_sub">تقدر تصلّح أي معلومة وقت ما تحب.</p>
+      </div>
+      <div id="profileContent"></div>
+    </section>
   </main>
 
-  <div id="sheet" class="sheet" hidden>
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <h2 id="sheetTitle">زيد</h2>
-        <button class="close" data-close aria-label="غلق">✕</button>
-      </div>
-      <div id="sheetBody"></div>
-    </div>
-  </div>
+  <nav class="tabbar" aria-label="التنقل">
+    <button class="tab on" data-view="today" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-5H9v5H4v-9Z"/></svg>
+      <span data-i18n="nav_today">اليوم</span>
+    </button>
+    <button class="tab" data-view="journal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>
+      <span data-i18n="nav_journal">الجرد</span>
+    </button>
+    <button class="tab" data-view="documents">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>
+      <span data-i18n="nav_documents">الوثائق</span>
+    </button>
+    <button class="tab" data-view="profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+      <span data-i18n="nav_profile">الملف</span>
+    </button>
+  </nav>
 </div>
-<script src="/static/patient/patient.js"></script>
+
+<script type="module" src="/static/patient/app.js"></script>
 </body>
 </html>

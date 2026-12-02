@@ -11,6 +11,7 @@ Checks the promises the pitch makes, not the internals:
 """
 from __future__ import annotations
 
+import base64
 import os
 import sys
 import tempfile
@@ -23,12 +24,18 @@ _tmp = Path(tempfile.mkdtemp(prefix="wa3y_smoke_"))
 os.environ["SPA_DB_PATH"] = str(_tmp / "smoke.db")
 os.environ["SPA_PROFILE_PATH"] = str(_tmp / "profile.json")
 os.environ["SPA_THREAD_PATH"] = str(_tmp / "doctor_thread.json")
+os.environ["SPA_RECORDS_DIR"] = str(_tmp / "records")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from spa.api import app  # noqa: E402
 
-ALLOWED = {"summary", "chain", "quote", "media", "stats", "limits", "refusal"}
+ALLOWED = {"summary", "chain", "quote", "media", "stats", "limits", "refusal", "brief"}
+
+# 1x1 transparent PNG, enough for the real Pillow validation path.
+PNG_2PX = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGPkL8tjYGBgYgADAAsvAPeNyG/dAAAAAElFTkSuQmCC"
+)
 failures: list[str] = []
 
 
@@ -53,6 +60,71 @@ def main() -> int:
           bool(card["reported"]) and bool(card["not_reported"]))
     check("card carries the statistical pattern", len(card["patterns"]) >= 1)
 
+    # Per-patient records are additive; the old global profile is no longer the source.
+    prof = c.put("/api/profile", headers=h, json={
+        "display_name": "Patient Test", "age": 41, "sex": "female", "diabetes_type": "type1",
+        "weight_kg": 64.5, "height_cm": 168, "region": "Tunis",
+        "doctor_name": "Dr Test", "allergies_status": "reported",
+    }).json()
+    check("profile is stored per user", prof["display_name"] == "Patient Test" and prof["age"] == 41)
+
+    med = c.post("/api/medications", headers=h, json={
+        "name": "Metformine", "dose_text": "1000 mg", "frequency_text": "2 fois par jour",
+        "start_date": "2026-01",
+    }).json()["medication"]
+    check("medication keeps a free-text dose", med["dose_text"] == "1000 mg")
+    check("medication keeps month precision", med["start_date_precision"] == "month",
+          med["start_date_precision"])
+
+    dx = c.post("/api/diagnoses", headers=h, json={
+        "label": "Diabète de type 1", "diagnosed_on": "2018", "source": "doctor_confirmed",
+    }).json()["diagnosis"]
+    check("diagnosis keeps its declared source", dx["source"] == "doctor_confirmed")
+
+    alg = c.post("/api/allergies", headers=h, json={
+        "substance": "Pénicilline", "reaction": "éruption", "severity": "moderate",
+    }).json()["allergy"]
+    check("allergy is stored", alg["substance"] == "Pénicilline")
+
+    brief = c.get("/api/doctor/brief", headers=h).json()
+    section_ids = [s["id"] for s in brief["brief"]["sections"]]
+    check("brief has the five doctor sections",
+          section_ids == ["recap", "events", "observations", "attention", "missing"],
+          ",".join(section_ids))
+    event_items = next(s["items"] for s in brief["brief"]["sections"] if s["id"] == "events")
+    check("brief events are structured and carry media",
+          bool(event_items) and all(isinstance(i, dict) and "media" in i for i in event_items))
+    check("brief carries its limits", bool(brief["brief"].get("limits")))
+
+    # Upload, event link and ownership.  The bytes go through the real Pillow path.
+    ev = c.post("/api/events", headers=h, json={
+        "date": "2026-11-30", "time": "10:30", "type": "symptome",
+        "detail": "vertiges", "regions": ["head"],
+    }).json()["event"]
+    up = c.post("/api/documents", headers=h,
+                files={"file": ("note.png", PNG_2PX, "image/png")},
+                data={"category": "event_photo", "event_date": "2026-11-30",
+                      "event_id": ev["id"], "notes": "photo de démonstration"})
+    check("upload returns a document and the day", up.status_code == 200
+          and up.json().get("document", {}).get("id"), str(up.status_code))
+    doc_id = up.json()["document"]["id"]
+    linked = next((e for e in up.json()["entry"]["events"] if e.get("id") == ev["id"]), {})
+    check("upload is linked to its event", doc_id in (linked.get("attachment_ids") or []))
+    check("document is listed", any(d["id"] == doc_id
+                                    for d in c.get("/api/documents", headers=h).json()["documents"]))
+    check("owner can read the uploaded document",
+          c.get(f"/api/media/{doc_id}", headers=h).status_code == 200)
+    check("another user cannot read the uploaded document",
+          c.get(f"/api/media/{doc_id}", headers={"X-User-Id": "other"}).status_code == 404)
+    c.delete(f"/api/documents/{doc_id}", headers=h)
+
+    tr = c.post("/api/translate", headers=h, json={
+        "text": "خذيت 12 UI إنسولين في 2026-12-02", "source": "ar-TN", "target": "fr",
+    }).json()
+    check("translation keeps numbers, units and dates",
+          all(tok in tr["translated"] for tok in ("12", "UI", "2026-12-02")), tr["translated"])
+    check("translation is labelled machine", tr["machine"] is True)
+
     questions = {
         "motifs": "Quels sont les motifs rapportés ?",
         "evolution": "Quelle est l'évolution sur les 14 derniers jours ?",
@@ -70,6 +142,10 @@ def main() -> int:
         check(f"ask/{name} returns 200 + blocks", r.status_code == 200 and bool(types))
         check(f"ask/{name} only known block types", set(types) <= ALLOWED, ",".join(types))
         check(f"ask/{name} mode is French", msg["mode"] == "déterministe", msg["mode"])
+
+    default = c.post("/api/doctor/ask", json={"question": "Bonjour"}, headers=h).json()
+    check("the default answer is the structured brief",
+          any(b["type"] == "brief" for b in default["message"]["blocks"]))
 
     dose = c.post("/api/doctor/ask", json={"question": "Il faut augmenter la dose ?"}, headers=h).json()
     check("dose question is refused first", dose["message"]["blocks"][0]["type"] == "refusal")
@@ -112,6 +188,11 @@ def main() -> int:
 
     for page in ("/", "/patient", "/clinician", "/report?user=smoke"):
         check(f"page {page} renders", c.get(page).status_code == 200)
+
+    for asset in ("/static/patient/app.js", "/static/clinician/clinician.js",
+                  "/static/landing.js", "/static/data/body-regions.json",
+                  "/static/i18n/ar.json", "/static/i18n/fr.json", "/static/i18n/en.json"):
+        check(f"asset {asset} loads", c.get(asset).status_code == 200)
 
     print()
     if failures:

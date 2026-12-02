@@ -1,0 +1,42 @@
+{
+  "front": [
+    {"id": "head", "labels": {"ar": "راس", "fr": "tête", "en": "head"}, "shape": {"tag": "ellipse", "cx": 100, "cy": 34, "rx": 21, "ry": 25}},
+    {"id": "neck", "labels": {"ar": "رقبة", "fr": "nuque", "en": "neck"}, "shape": {"tag": "rect", "x": 90, "y": 57, "w": 20, "h": 13, "rx": 4}},
+    {"id": "chest_l", "labels": {"ar": "صدر يسار", "fr": "poitrine G", "en": "left chest"}, "shape": {"tag": "rect", "x": 102, "y": 73, "w": 31, "h": 52, "rx": 6}},
+    {"id": "chest_r", "labels": {"ar": "صدر يمين", "fr": "poitrine D", "en": "right chest"}, "shape": {"tag": "rect", "x": 67, "y": 73, "w": 31, "h": 52, "rx": 6}},
+    {"id": "abdomen", "labels": {"ar": "كرش", "fr": "ventre", "en": "abdomen"}, "shape": {"tag": "rect", "x": 69, "y": 127, "w": 62, "h": 46, "rx": 8}},
+    {"id": "pelvis", "labels": {"ar": "حوض", "fr": "bassin", "en": "pelvis"}, "shape": {"tag": "rect", "x": 73, "y": 175, "w": 54, "h": 28, "rx": 8}},
+    {"id": "arm_l", "labels": {"ar": "ذراع يسار", "fr": "bras G", "en": "left arm"}, "shape": {"tag": "rect", "x": 137, "y": 74, "w": 20, "h": 58, "rx": 9}},
+    {"id": "arm_r", "labels": {"ar": "ذراع يمين", "fr": "bras D", "en": "right arm"}, "shape": {"tag": "rect", "x": 43, "y": 74, "w": 20, "h": 58, "rx": 9}},
+    {"id": "forearm_l", "labels": {"ar": "ساعد يسار", "fr": "avant-bras G", "en": "left forearm"}, "shape": {"tag": "rect", "x": 141, "y": 134, "w": 17, "h": 54, "rx": 8}},
+    {"id": "forearm_r", "labels": {"ar": "ساعد يمين", "fr": "avant-bras D", "en": "right forearm"}, "shape": {"tag": "rect", "x": 42, "y": 134, "w": 17, "h": 54, "rx": 8}},
+    {"id": "hand_l", "labels": {"ar": "يد يسار", "fr": "main G", "en": "left hand"}, "shape": {"tag": "ellipse", "cx": 149, "cy": 200, "rx": 10, "ry": 14}},
+    {"id": "hand_r", "labels": {"ar": "يد يمين", "fr": "main D", "en": "right hand"}, "shape": {"tag": "ellipse", "cx": 51, "cy": 200, "rx": 10, "ry": 14}},
+    {"id": "thigh_l", "labels": {"ar": "فخذ يسار", "fr": "cuisse G", "en": "left thigh"}, "shape": {"tag": "rect", "x": 103, "y": 205, "w": 23, "h": 62, "rx": 9}},
+    {"id": "thigh_r", "labels": {"ar": "فخذ يمين", "fr": "cuisse D", "en": "right thigh"}, "shape": {"tag": "rect", "x": 74, "y": 205, "w": 23, "h": 62, "rx": 9}},
+    {"id": "shin_l", "labels": {"ar": "ساق يسار", "fr": "jambe G", "en": "left shin"}, "shape": {"tag": "rect", "x": 105, "y": 269, "w": 20, "h": 66, "rx": 8}},
+    {"id": "shin_r", "labels": {"ar": "ساق يمين", "fr": "jambe D", "en": "right shin"}, "shape": {"tag": "rect", "x": 75, "y": 269, "w": 20, "h": 66, "rx": 8}},
+    {"id": "foot_l", "labels": {"ar": "رجل يسار", "fr": "pied G", "en": "left foot"}, "shape": {"tag": "ellipse", "cx": 115, "cy": 345, "rx": 13, "ry": 9}},
+    {"id": "foot_r", "labels": {"ar": "رجل يمين", "fr": "pied D", "en": "right foot"}, "shape": {"tag": "ellipse", "cx": 85, "cy": 345, "rx": 13, "ry": 9}}
+  ],
+  "back": [
+    {"id": "head_back", "labels": {"ar": "مؤخرة الراس", "fr": "arrière de la tête", "en": "back of head"}, "shape": {"tag": "ellipse", "cx": 100, "cy": 34, "rx": 21, "ry": 25}},
+    {"id": "neck_back", "labels": {"ar": "مؤخرة الرقبة", "fr": "nuque (dos)", "en": "back of neck"}, "shape": {"tag": "rect", "x": 90, "y": 57, "w": 20, "h": 13, "rx": 4}},
+    {"id": "upper_back_l", "labels": {"ar": "أعلى الظهر يسار", "fr": "haut du dos G", "en": "upper left back"}, "shape": {"tag": "rect", "x": 102, "y": 73, "w": 31, "h": 52, "rx": 6}},
+    {"id": "upper_back_r", "labels": {"ar": "أعلى الظهر يمين", "fr": "haut du dos D", "en": "upper right back"}, "shape": {"tag": "rect", "x": 67, "y": 73, "w": 31, "h": 52, "rx": 6}},
+    {"id": "mid_back", "labels": {"ar": "وسط الظهر", "fr": "milieu du dos", "en": "mid back"}, "shape": {"tag": "rect", "x": 69, "y": 127, "w": 62, "h": 46, "rx": 8}},
+    {"id": "lower_back", "labels": {"ar": "أسفل الظهر", "fr": "bas du dos", "en": "lower back"}, "shape": {"tag": "rect", "x": 73, "y": 175, "w": 54, "h": 28, "rx": 8}},
+    {"id": "arm_back_l", "labels": {"ar": "ذراع يسار (ظهر)", "fr": "bras G (dos)", "en": "left arm (back)"}, "shape": {"tag": "rect", "x": 137, "y": 74, "w": 20, "h": 58, "rx": 9}},
+    {"id": "arm_back_r", "labels": {"ar": "ذراع يمين (ظهر)", "fr": "bras D (dos)", "en": "right arm (back)"}, "shape": {"tag": "rect", "x": 43, "y": 74, "w": 20, "h": 58, "rx": 9}},
+    {"id": "forearm_back_l", "labels": {"ar": "ساعد يسار (ظهر)", "fr": "avant-bras G (dos)", "en": "left forearm (back)"}, "shape": {"tag": "rect", "x": 141, "y": 134, "w": 17, "h": 54, "rx": 8}},
+    {"id": "forearm_back_r", "labels": {"ar": "ساعد يمين (ظهر)", "fr": "avant-bras D (dos)", "en": "right forearm (back)"}, "shape": {"tag": "rect", "x": 42, "y": 134, "w": 17, "h": 54, "rx": 8}},
+    {"id": "hand_back_l", "labels": {"ar": "يد يسار (ظهر)", "fr": "main G (dos)", "en": "left hand (back)"}, "shape": {"tag": "ellipse", "cx": 149, "cy": 200, "rx": 10, "ry": 14}},
+    {"id": "hand_back_r", "labels": {"ar": "يد يمين (ظهر)", "fr": "main D (dos)", "en": "right hand (back)"}, "shape": {"tag": "ellipse", "cx": 51, "cy": 200, "rx": 10, "ry": 14}},
+    {"id": "thigh_back_l", "labels": {"ar": "فخذ يسار (ظهر)", "fr": "cuisse G (dos)", "en": "left thigh (back)"}, "shape": {"tag": "rect", "x": 103, "y": 205, "w": 23, "h": 62, "rx": 9}},
+    {"id": "thigh_back_r", "labels": {"ar": "فخذ يمين (ظهر)", "fr": "cuisse D (dos)", "en": "right thigh (back)"}, "shape": {"tag": "rect", "x": 74, "y": 205, "w": 23, "h": 62, "rx": 9}},
+    {"id": "shin_back_l", "labels": {"ar": "ساق يسار (ظهر)", "fr": "jambe G (dos)", "en": "left shin (back)"}, "shape": {"tag": "rect", "x": 105, "y": 269, "w": 20, "h": 66, "rx": 8}},
+    {"id": "shin_back_r", "labels": {"ar": "ساق يمين (ظهر)", "fr": "jambe D (dos)", "en": "right shin (back)"}, "shape": {"tag": "rect", "x": 75, "y": 269, "w": 20, "h": 66, "rx": 8}},
+    {"id": "foot_back_l", "labels": {"ar": "كعب يسار", "fr": "talon G", "en": "left heel"}, "shape": {"tag": "ellipse", "cx": 115, "cy": 345, "rx": 13, "ry": 9}},
+    {"id": "foot_back_r", "labels": {"ar": "كعب يمين", "fr": "talon D", "en": "right heel"}, "shape": {"tag": "ellipse", "cx": 85, "cy": 345, "rx": 13, "ry": 9}}
+  ]
+}

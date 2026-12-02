@@ -18,6 +18,7 @@ import datetime as dt
 import json
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -56,7 +57,7 @@ KIND_FR = {
     "activite": "Activité", "mesure": "Mesure", "symptome": "Symptôme", "autre": "Autre",
 }
 
-# The 18 regions are frozen; ids never change, labels are per-language.
+# Front and back regions; ids never change, labels are per-language.
 REGION_FR = {
     "head": "tête", "neck": "nuque",
     "chest_l": "poitrine G", "chest_r": "poitrine D",
@@ -67,6 +68,17 @@ REGION_FR = {
     "thigh_l": "cuisse G", "thigh_r": "cuisse D",
     "shin_l": "jambe G", "shin_r": "jambe D",
     "foot_l": "pied G", "foot_r": "pied D",
+    # back view
+    "head_back": "arrière de la tête", "neck_back": "nuque (dos)",
+    "upper_back_l": "haut du dos G", "upper_back_r": "haut du dos D",
+    "mid_back": "milieu du dos", "lower_back": "bas du dos",
+    "glute_l": "fesse G", "glute_r": "fesse D",
+    "arm_back_l": "bras G (dos)", "arm_back_r": "bras D (dos)",
+    "forearm_back_l": "avant-bras G (dos)", "forearm_back_r": "avant-bras D (dos)",
+    "hand_back_l": "main G (dos)", "hand_back_r": "main D (dos)",
+    "thigh_back_l": "cuisse G (dos)", "thigh_back_r": "cuisse D (dos)",
+    "shin_back_l": "jambe G (dos)", "shin_back_r": "jambe D (dos)",
+    "foot_back_l": "talon G", "foot_back_r": "talon D",
 }
 
 SITE_FR = {
@@ -91,12 +103,14 @@ def _pct(x: float) -> str:
 
 # --------------------------------------------------------------------------- the card
 def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile: dict,
-               flare_def: Optional[dict] = None, today: Optional[dt.date] = None) -> dict[str, Any]:
+               flare_def: Optional[dict] = None, today: Optional[dt.date] = None,
+               medications: Optional[list[dict]] = None) -> dict[str, Any]:
     fd = flare_def or analysis.DEFAULT_FLARE
     today = today or dt.date.today()
     entries = sorted(entries, key=lambda e: e.date)
     summary = analysis.data_summary(entries, fd)
     progress = analysis.logging_progress(entries, today)
+    meds = medications if medications is not None else profile.get("treatments", [])
 
     if not entries:
         return {
@@ -105,6 +119,8 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
             "period": {"start": None, "end": None, "days_logged": 0, "coverage_pct": 0,
                        "longest_gap_days": 0},
             "profile": _profile_bits(profile),
+            "conditions": profile.get("diagnoses", []),
+            "allergies": profile.get("allergies", []),
             "treatments": [], "reported": [], "not_reported": SYMPTOM_VOCAB,
             "meals_summary": {"days_with_meal_logged": 0, "by_type": {}},
             "flare_days": {"count": 0, "dates": []}, "patterns": [], "recent_change": None,
@@ -148,7 +164,9 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
             "longest_gap_days": progress.get("longest_gap_days", 0),
         },
         "profile": _profile_bits(profile),
-        "treatments": treatments.treatments_for_card(entries),
+        "conditions": profile.get("diagnoses", []),
+        "allergies": profile.get("allergies", []),
+        "treatments": treatments.treatments_for_card(entries, meds),
         "reported": reported,
         "not_reported": not_reported,
         "meals_summary": {"days_with_meal_logged": len(meals_days), "by_type": by_type},
@@ -166,9 +184,16 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
 
 def _profile_bits(profile: dict) -> dict:
     return {
+        "display_name": profile.get("display_name"),
         "age": profile.get("age"),
+        "sex": profile.get("sex"),
         "diabetes_type": profile.get("diabetes_type"),
         "weight_kg": profile.get("weight_kg"),
+        "height_cm": profile.get("height_cm"),
+        "region": profile.get("region"),
+        "doctor_name": profile.get("doctor_name"),
+        "doctor_contact": profile.get("doctor_contact"),
+        "allergies_status": profile.get("allergies_status"),
     }
 
 
@@ -211,8 +236,13 @@ def day_chain(entry: Any) -> list[dict[str, str]]:
                 detail = f"{detail} {sev}/10".strip()
             if ev.get("value_g_l"):
                 detail = _glucose(float(ev["value_g_l"]))
+            attachments = [str(a) for a in (ev.get("attachment_ids") or []) if a]
+            if ev.get("attachment_id"):
+                attachments.insert(0, str(ev["attachment_id"]))
             items.append({"time": t, "kind": kind, "text": detail,
-                          "attachment": ev.get("attachment_id"),
+                          "id": ev.get("id"),
+                          "attachment": attachments[0] if attachments else None,
+                          "attachment_ids": list(dict.fromkeys(attachments)),
                           "regions": [REGION_FR.get(str(r), str(r)) for r in (ev.get("regions") or [])]})
     else:
         for m in entry.meds_taken or []:
@@ -335,6 +365,149 @@ def _block_limits(card: dict) -> dict:
     return {"type": "limits", "text": LIMITS_TEXT, "sources": card.get("sources", [])}
 
 
+# --------------------------------------------------------------------------- doctor brief
+def _short(text: Any, limit: int = 120) -> str:
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+
+
+def _event_items(entries: list[Any], documents: Optional[list[dict]] = None,
+                 days: int = 6) -> list[dict[str, Any]]:
+    docs_by_date: dict[str, list[dict]] = {}
+    for d in documents or []:
+        if d.get("event_date"):
+            docs_by_date.setdefault(str(d["event_date"]), []).append(d)
+    out: list[dict[str, Any]] = []
+    for entry in sorted(entries, key=lambda e: e.date, reverse=True)[:days]:
+        media = [str(a.get("id")) for a in (entry.attachments or []) if a.get("id")]
+        media += [str(d.get("id")) for d in docs_by_date.get(entry.date.isoformat(), []) if d.get("id")]
+        media = list(dict.fromkeys(media))
+        if entry.events:
+            for ev in sorted(entry.events, key=lambda e: str(e.get("time") or "99:99")):
+                kind = KIND_FR.get(str(ev.get("type")), "Autre")
+                text = _short(ev.get("detail"), 100)
+                if ev.get("value_g_l"):
+                    text = _glucose(float(ev["value_g_l"]))
+                if ev.get("severity"):
+                    text = f"{text} {ev['severity']}/10".strip()
+                ev_media = [str(a) for a in (ev.get("attachment_ids") or []) if a]
+                if ev.get("attachment_id"):
+                    ev_media.insert(0, str(ev["attachment_id"]))
+                out.append({"date": entry.date.isoformat(), "time": str(ev.get("time") or ""),
+                            "kind": kind, "text": text,
+                            "media": list(dict.fromkeys(ev_media)) or media[:1]})
+        elif entry.raw_text or entry.notes or entry.glycemie_g_l:
+            text = _short(entry.raw_text or entry.notes, 100)
+            if entry.glycemie_g_l:
+                text = _glucose(entry.glycemie_g_l)
+            out.append({"date": entry.date.isoformat(), "time": "",
+                        "kind": "Note", "text": text, "media": media})
+        if len(out) >= 14:
+            break
+    return out[:14]
+
+
+def build_brief(entries: list[Any], card: dict, profile: Optional[dict] = None,
+                documents: Optional[list[dict]] = None) -> dict[str, Any]:
+    """The doctor-directed brief: five short sections, no raw text dump.
+
+    Every line is derived from the computed card, the entries or the declared profile.
+    The function never diagnoses, never suggests a dose and never quotes a long passage.
+    """
+    prof = profile or card.get("profile") or {}
+    p = card.get("period") or {}
+    name = prof.get("display_name") or card.get("patient") or "Patient"
+    bits = []
+    if prof.get("age"):
+        bits.append(f"{prof['age']} ans")
+    if prof.get("sex") and prof["sex"] not in ("unknown", "prefer_not_to_say"):
+        bits.append({"female": "femme", "male": "homme", "intersex": "intersexe"}.get(prof["sex"], prof["sex"]))
+    if prof.get("diabetes_type"):
+        bits.append({"type1": "diabète de type 1", "type2": "diabète de type 2",
+                     "other": "autre diabète", "unknown": "type non rapporté"}.get(
+                         prof["diabetes_type"], "type non rapporté"))
+    if prof.get("region"):
+        bits.append(str(prof["region"]))
+    recap = [
+        f"Patient : {name}" + (f" · {' · '.join(bits)}" if bits else ""),
+        f"Période : {p.get('start') or '—'} → {p.get('end') or '—'} · "
+        f"{p.get('days_logged', 0)} jours renseignés · couverture {_pct(p.get('coverage_pct', 0))} %",
+        f"Traitements déclarés : {len(card.get('treatments', []))} · "
+        f"diagnostics déclarés : {len(card.get('conditions', []))} · "
+        f"allergies : {len(card.get('allergies', [])) or 'non rapportées'}",
+    ]
+    if prof.get("doctor_name"):
+        recap.append(f"Médecin traitant : {prof['doctor_name']}"
+                     + (f" · {prof['doctor_contact']}" if prof.get("doctor_contact") else ""))
+
+    observations: list[str] = []
+    for r in card.get("reported", [])[:6]:
+        observations.append(f"{r['label']} : {r['days']} jour(s), moyenne {_fr(round(r['mean'], 1))}/10, max {r['max']}/10")
+    rc = card.get("recent_change")
+    if rc:
+        ci = rc["ci95_difference"]
+        observations.append(f"Évolution 14 j : {rc['difference']:+g} pts [IC 95 % {ci[0]:+g} à {ci[1]:+g}]".replace(".", ","))
+    for f in card.get("patterns", [])[:2]:
+        observations.append(f"Association observée : {f['label']} · {f['lag_text']} · "
+                            f"p ajusté {_pct(f['p_adjusted'])} (observation, pas causalité)")
+    if not observations:
+        observations.append("Pas assez de données pour décrire une tendance.")
+
+    attention: list[str] = []
+    for red in card.get("red_flags_in_text", [])[:4]:
+        attention.append(f"{red['date']} : mention à examiner ({', '.join(red['terms'])})")
+    low_glucose = [e for e in entries if e.glycemie_g_l is not None and e.glycemie_g_l < 0.7]
+    for e in sorted(low_glucose, key=lambda x: x.date, reverse=True)[:3]:
+        attention.append(f"{e.date.isoformat()} : glycémie déclarée {_glucose(e.glycemie_g_l)}")
+    severe = [e for e in entries if e.symptoms and max(e.symptoms.values()) >= 8]
+    for e in sorted(severe, key=lambda x: x.date, reverse=True)[:3]:
+        attention.append(f"{e.date.isoformat()} : symptôme coté {max(e.symptoms.values())}/10")
+    if p.get("longest_gap_days", 0) >= 7:
+        attention.append(f"Trou de suivi de {p['longest_gap_days']} jours dans le journal.")
+    if not attention:
+        attention.append("Aucun signal d'alerte rapporté dans les données disponibles.")
+
+    missing: list[str] = []
+    for key, label in (("age", "âge"), ("weight_kg", "poids"), ("height_cm", "taille"),
+                       ("region", "région"), ("doctor_name", "médecin traitant")):
+        if not prof.get(key):
+            missing.append(f"{label} non rapporté")
+    if not card.get("treatments"):
+        missing.append("aucun traitement déclaré")
+    if prof.get("allergies_status") == "not_reported":
+        missing.append("statut allergique non rapporté")
+    if not documents:
+        missing.append("aucun document joint")
+    if card.get("not_reported"):
+        missing.append("symptômes non rapportés : " + ", ".join(card["not_reported"][:5]))
+    if not missing:
+        missing.append("Les champs principaux sont renseignés ; les données restent auto-déclarées.")
+
+    events = _event_items(entries, documents)
+    if not events:
+        events = [{"date": p.get("end") or "—", "time": "", "kind": "—",
+                   "text": "Aucun événement récent.", "media": []}]
+
+    return {
+        "type": "brief",
+        "title": "Point clinique structuré",
+        "patient": name,
+        "sections": [
+            {"id": "recap", "title": "Récapitulatif patient", "items": recap},
+            {"id": "events", "title": "Événements récents", "items": events},
+            {"id": "observations", "title": "Observations", "items": observations},
+            {"id": "attention", "title": "Points nécessitant attention", "items": attention},
+            {"id": "missing", "title": "Informations manquantes", "items": missing},
+        ],
+        "limits": LIMITS_TEXT,
+    }
+
+
+def _block_brief(card: dict, entries: list[Any], profile: Optional[dict] = None,
+                 documents: Optional[list[dict]] = None) -> dict:
+    return build_brief(entries, card, profile, documents)
+
+
 def _block_refusal(reason: str, text: str, observed: Optional[list[str]] = None) -> dict:
     return {"type": "refusal", "reason": reason, "text": text, "observed": observed or []}
 
@@ -393,7 +566,8 @@ def _most_relevant_symptom_day(entries: list[Any]) -> Optional[Any]:
     return max(with_sym, key=lambda e: (max(e.symptoms.values()), e.date))
 
 
-def ask(question: str, entries: list[Any], card: dict, profile: dict) -> dict[str, Any]:
+def ask(question: str, entries: list[Any], card: dict, profile: dict,
+        documents: Optional[list[dict]] = None) -> dict[str, Any]:
     """Deterministic intent router -> structured blocks. The offline path, and the fallback."""
     entries = sorted(entries, key=lambda e: e.date)
     q = question.strip()
@@ -487,11 +661,8 @@ def ask(question: str, entries: list[Any], card: dict, profile: dict) -> dict[st
         blocks.append(_block_limits(card))
         return _reply(blocks, sources + [target.date.isoformat()], safety_info, "déterministe")
 
-    # 7. Default: the recap.
-    blocks.append(_block_summary(card))
-    blocks.append(_block_treatments(card))
-    blocks.append(_block_reported(card))
-    blocks.append(_block_not_reported(card))
+    # 7. Default: the doctor-directed brief.  This is deliberately not a chat answer.
+    blocks.append(_block_brief(card, entries, profile, documents))
     blocks.append(_block_limits(card))
     return _reply(blocks, sources, safety_info, "déterministe")
 
@@ -514,6 +685,9 @@ def _reply(blocks: list[dict], sources: list[str], safety_info: dict, mode: str)
 
 
 # --------------------------------------------------------------------------- thread
+_THREAD_LOCK = threading.Lock()
+
+
 def _thread_path() -> Path:
     # Smoke tests and throwaway demos must not write into the real consultation thread.
     override = os.environ.get("SPA_THREAD_PATH")
@@ -536,30 +710,32 @@ def load_thread(user_id: str) -> list[dict]:
 def append_thread(user_id: str, question: str, reply: dict, limit: int = 40) -> list[dict]:
     """Persist the thread so the questions stay traceable between consultations."""
     p = _thread_path()
-    data: dict[str, list] = {}
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            data = {}
-    thread = data.get(user_id, [])
-    seq = len(thread) + 1
-    thread.append({"id": f"m_{seq:03d}", "role": "doctor", "text": question})
-    thread.append({"id": f"m_{seq:03d}b", "role": "ai", **reply})
-    thread = thread[-limit:]
-    data[user_id] = thread
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return thread
+    with _THREAD_LOCK:
+        data: dict[str, list] = {}
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                data = {}
+        thread = data.get(user_id, [])
+        seq = len(thread) + 1
+        thread.append({"id": f"m_{seq:03d}", "role": "doctor", "text": question})
+        thread.append({"id": f"m_{seq:03d}b", "role": "ai", **reply})
+        thread = thread[-limit:]
+        data[user_id] = thread
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return thread
 
 
 def clear_thread(user_id: str) -> None:
     p = _thread_path()
     if not p.exists():
         return
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return
-    data.pop(user_id, None)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _THREAD_LOCK:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return
+        data.pop(user_id, None)
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -11,20 +11,22 @@ import os
 import re
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analysis, report, safety, synth
+from . import analysis, report, safety, synth, translation, uploads
 from .agent import Agent, make_llm
 from .extraction import extract_entry
 from .memory import MemoryStore
 from .models import Entry, FactCategory
+from .records import DOCUMENT_CATEGORIES, RecordStore
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -35,6 +37,7 @@ RATE_PER_MIN = int(os.environ.get("SPA_RATE_PER_MIN", "120"))
 
 app = FastAPI(title="symptom-pattern-agent", version="0.1.0")
 store = MemoryStore(os.environ.get("SPA_DB_PATH", str(ROOT / "data" / "spa.db")))
+records = RecordStore()
 if PUBLIC_DEMO:
     from .llm import MockLLM
 
@@ -64,7 +67,13 @@ async def public_demo_guard(request: Request, call_next):
             if now - _last_purge[0] > 3600:
                 _last_purge[0] = now
                 store.purge_inactive(PURGE_HOURS)
-    return await call_next(request)
+    response = await call_next(request)
+    # Conservative defaults.  SAMEORIGIN (not DENY) keeps the same-origin PDF viewer usable.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+    return response
 
 
 _UID_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -141,6 +150,25 @@ def _merge_entry(old: Entry, new: Entry) -> Entry:
         data["exertion"] = old.exertion
     data["foods"] = sorted({*old.foods, *new.foods})
     data["meds"] = sorted({*old.meds, *new.meds})
+
+    # Never lose a previously uploaded file or a quick-added event when a second note
+    # arrives for the same day.  De-duplicate by stable id, not by list position.
+    def _union(key: str, id_key: str) -> list:
+        merged: dict[str, Any] = {}
+        for item in [*(getattr(old, key) or []), *(getattr(new, key) or [])]:
+            if isinstance(item, dict):
+                ident = str(item.get(id_key) or "") or repr(sorted(item.items()))
+                merged[ident] = item
+            else:
+                merged[str(item)] = item
+        return list(merged.values())
+
+    data["attachments"] = _union("attachments", "id")
+    data["events"] = sorted(_union("events", "id"), key=lambda e: str(e.get("time") or "99:99"))
+    data["meds_taken"] = _union("meds_taken", "treatment_id")
+    data["meals"] = _union("meals", "time")
+    data["body_regions"] = sorted({*(old.body_regions or []), *(new.body_regions or [])})
+
     old_text, new_text = (old.raw_text or "").strip(), (new.raw_text or "").strip()
     if old_text and new_text and old_text != new_text:
         data["raw_text"] = f"{old_text}\n{new_text}"
@@ -288,9 +316,17 @@ class TreatmentsIn(BaseModel):
 
 def _card(uid: str) -> dict:
     fd, _ = agent._flare_def(uid)
+    profile = records.as_card_profile(uid)
     return doctor.build_card(
-        store.get_entries(uid), store.facts(uid), store.flags(uid), treatments.load(), fd
+        store.get_entries(uid), store.facts(uid), store.flags(uid), profile, fd,
+        medications=profile.get("treatments", []),
     )
+
+
+def _brief(uid: str) -> dict:
+    card = _card(uid)
+    return doctor.build_brief(store.get_entries(uid), card,
+                              records.as_card_profile(uid), records.documents(uid))
 
 
 @app.get("/api/brand")
@@ -303,40 +339,124 @@ def brand() -> dict:
 
 
 @app.get("/api/profile")
-def get_profile() -> dict:
-    return treatments.load()
+def get_profile(x_user_id: Optional[str] = Header(None)) -> dict:
+    return records.get(_uid(x_user_id))["profile"]
 
 
 @app.put("/api/profile")
-def put_profile(body: dict[str, Any]) -> dict:
-    prof = treatments.load()
-    prof.update({k: v for k, v in body.items() if k in ("display_name", "age", "diabetes_type",
-                                                        "weight_kg", "height_cm", "region")})
-    return treatments.save(prof)
+def put_profile(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return records.update_profile(_uid(x_user_id), body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/treatments")
-def get_treatments() -> dict:
-    prof = treatments.load()
-    return {"treatments": prof.get("treatments", [])}
+def get_treatments(x_user_id: Optional[str] = Header(None)) -> dict:
+    return {"treatments": records.medications(_uid(x_user_id))}
 
 
 @app.put("/api/treatments")
-def put_treatments(body: TreatmentsIn) -> dict:
+def put_treatments(body: TreatmentsIn, x_user_id: Optional[str] = Header(None)) -> dict:
     try:
-        clean = treatments.validate_treatments(body.treatments)
+        clean = records.replace_medications(_uid(x_user_id), body.treatments)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    prof = treatments.load()
-    prof["treatments"] = clean
-    treatments.save(prof)
     return {"treatments": clean}
+
+
+# --------------------------------------------------------------------------- records CRUD
+@app.get("/api/medications")
+def list_medications(x_user_id: Optional[str] = Header(None)) -> dict:
+    return {"medications": records.medications(_uid(x_user_id))}
+
+
+@app.post("/api/medications")
+def create_medication(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"medication": records.add_medication(_uid(x_user_id), body)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.put("/api/medications/{med_id}")
+def edit_medication(med_id: str, body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"medication": records.update_medication(_uid(x_user_id), med_id, body)}
+    except KeyError as exc:
+        raise HTTPException(404, "medicine not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.delete("/api/medications/{med_id}")
+def remove_medication(med_id: str, x_user_id: Optional[str] = Header(None)) -> dict:
+    if not records.delete_medication(_uid(x_user_id), med_id):
+        raise HTTPException(404, "medicine not found")
+    return {"ok": True}
+
+
+@app.get("/api/diagnoses")
+def list_diagnoses(x_user_id: Optional[str] = Header(None)) -> dict:
+    return {"diagnoses": records.diagnoses(_uid(x_user_id))}
+
+
+@app.post("/api/diagnoses")
+def create_diagnosis(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"diagnosis": records.add_diagnosis(_uid(x_user_id), body)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.put("/api/diagnoses/{item_id}")
+def edit_diagnosis(item_id: str, body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"diagnosis": records.update_diagnosis(_uid(x_user_id), item_id, body)}
+    except KeyError as exc:
+        raise HTTPException(404, "diagnosis not found") from exc
+
+
+@app.delete("/api/diagnoses/{item_id}")
+def remove_diagnosis(item_id: str, x_user_id: Optional[str] = Header(None)) -> dict:
+    if not records.delete_diagnosis(_uid(x_user_id), item_id):
+        raise HTTPException(404, "diagnosis not found")
+    return {"ok": True}
+
+
+@app.get("/api/allergies")
+def list_allergies(x_user_id: Optional[str] = Header(None)) -> dict:
+    return {"allergies": records.allergies(_uid(x_user_id))}
+
+
+@app.post("/api/allergies")
+def create_allergy(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"allergy": records.add_allergy(_uid(x_user_id), body)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.put("/api/allergies/{item_id}")
+def edit_allergy(item_id: str, body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    try:
+        return {"allergy": records.update_allergy(_uid(x_user_id), item_id, body)}
+    except KeyError as exc:
+        raise HTTPException(404, "allergy not found") from exc
+
+
+@app.delete("/api/allergies/{item_id}")
+def remove_allergy(item_id: str, x_user_id: Optional[str] = Header(None)) -> dict:
+    if not records.delete_allergy(_uid(x_user_id), item_id):
+        raise HTTPException(404, "allergy not found")
+    return {"ok": True}
 
 
 @app.post("/api/seed/demo")
 def seed_demo(x_user_id: Optional[str] = Header(None)) -> dict:
-    n = seed_ali.seed(store, _uid(x_user_id))
-    doctor.clear_thread(_uid(x_user_id))
+    uid = _uid(x_user_id)
+    n = seed_ali.seed(store, uid, records=records)
+    doctor.clear_thread(uid)
     return {"loaded": n, "persona": "ali_diabetes"}
 
 
@@ -345,12 +465,18 @@ def doctor_card(x_user_id: Optional[str] = Header(None)) -> dict:
     return _card(_uid(x_user_id))
 
 
+@app.get("/api/doctor/brief")
+def doctor_brief(x_user_id: Optional[str] = Header(None)) -> dict:
+    return {"brief": _brief(_uid(x_user_id)), "card": _card(_uid(x_user_id))}
+
+
 @app.post("/api/doctor/ask")
 def doctor_ask(body: AskIn, x_user_id: Optional[str] = Header(None)) -> dict:
     uid = _uid(x_user_id)
     entries = store.get_entries(uid)
     card = _card(uid)
-    reply = doctor.ask(body.question, entries, card, treatments.load())
+    profile = records.as_card_profile(uid)
+    reply = doctor.ask(body.question, entries, card, profile, records.documents(uid))
     reply["blocks"] = [
         {**b, "text": doctor.resolve_tokens(b["text"], entries)} if b.get("text") else b
         for b in reply["blocks"]
@@ -375,17 +501,151 @@ _ATT_RE = re.compile(r"^[A-Za-z0-9_]{1,32}$")
 
 @app.get("/api/media/{attachment_id}")
 def media(attachment_id: str, x_user_id: Optional[str] = Header(None)) -> FileResponse:
-    """Stream a stored file. Media never goes through a model; the UI turns a token into a button."""
+    """Stream a stored file owned by this user.
+
+    The path is always resolved against ``media/``; a client-supplied ``local_ref`` can
+    never escape it.  Media never goes through a model.
+    """
     if not _ATT_RE.match(attachment_id):
         raise HTTPException(400, "invalid attachment id")
-    for e in store.get_entries(_uid(x_user_id)):
+    uid = _uid(x_user_id)
+    candidates: list[dict[str, Any]] = []
+    for e in store.get_entries(uid):
         for a in e.attachments or []:
             if str(a.get("id")) == attachment_id:
-                p = ROOT / str(a.get("local_ref") or "")
-                if not p.exists():
-                    raise HTTPException(404, "média indisponible")
-                return FileResponse(p, media_type=a.get("mime") or "application/octet-stream")
+                candidates.append(a)
+    for d in records.documents(uid):
+        if str(d.get("id")) == attachment_id:
+            candidates.append(d)
+    for meta in candidates:
+        try:
+            p = uploads.resolve_media(str(meta.get("local_ref") or ""))
+        except uploads.UploadError:
+            continue
+        if not p.exists() or not p.is_file():
+            continue
+        return FileResponse(
+            p,
+            media_type=meta.get("mime") or "application/octet-stream",
+            filename=meta.get("original_name") or p.name,
+            content_disposition_type="inline",
+        )
     raise HTTPException(404, "média indisponible")
+
+
+# --------------------------------------------------------------------------- documents
+@app.get("/api/documents")
+def list_documents(x_user_id: Optional[str] = Header(None)) -> dict:
+    docs = records.documents(_uid(x_user_id))
+    return {"documents": [{**d, "url": f"/api/media/{d['id']}"} for d in docs]}
+
+
+@app.post("/api/documents")
+async def upload_document(
+    file: UploadFile = File(...),
+    category: str = Form("other_pdf"),
+    document_date: str = Form(""),
+    event_date: str = Form(""),
+    event_id: str = Form(""),
+    notes: str = Form(""),
+    label_fr: str = Form(""),
+    x_user_id: Optional[str] = Header(None),
+) -> dict:
+    uid = _uid(x_user_id)
+    if category not in DOCUMENT_CATEGORIES:
+        raise HTTPException(422, "unknown document category")
+    for value, name in ((document_date, "document_date"), (event_date, "event_date")):
+        if value and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise HTTPException(422, f"{name} must be YYYY-MM-DD")
+    data = await file.read()
+    try:
+        meta = uploads.save_upload(
+            uid, data, file.filename or "fichier", file.content_type or "", category,
+            document_date or None, event_date or None, notes, label_fr,
+        )
+    except uploads.UploadError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    meta["event_id"] = event_id or None
+    records.add_document(uid, meta)
+
+    # Link the upload to the day (and optionally one event) so it appears beside the
+    # event on both sides.  The file itself is served only by /api/media/{id}.
+    entry_out = None
+    if event_date:
+        day = dt.date.fromisoformat(event_date)
+        entry = next((e for e in store.get_entries(uid) if e.date == day), None) or Entry(date=day)
+        attachment = {
+            "id": meta["id"], "kind": "document" if meta["mime"] == "application/pdf" else "photo",
+            "category": category, "label_fr": meta.get("label_fr") or meta["original_name"],
+            "local_ref": meta["local_ref"], "mime": meta["mime"], "duration_s": None,
+            "created_at": meta["created_at"], "document_id": meta["id"],
+        }
+        entry.attachments = [a for a in entry.attachments if a.get("id") != meta["id"]] + [attachment]
+        if event_id:
+            for ev in entry.events:
+                if ev.get("id") == event_id:
+                    ev["attachment_ids"] = list(dict.fromkeys([*(ev.get("attachment_ids") or []), meta["id"]]))
+                    break
+        store.upsert_entry(uid, entry)
+        entry_out = entry.model_dump(mode="json")
+    return {"document": {**meta, "url": f"/api/media/{meta['id']}"}, "entry": entry_out}
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete_document(doc_id: str, x_user_id: Optional[str] = Header(None)) -> dict:
+    uid = _uid(x_user_id)
+    meta = records.delete_document(uid, doc_id)
+    if not meta:
+        raise HTTPException(404, "document not found")
+    uploads.delete_file(str(meta.get("local_ref") or ""))
+    for entry in store.get_entries(uid):
+        kept = [a for a in entry.attachments if str(a.get("id")) != doc_id]
+        changed = len(kept) != len(entry.attachments)
+        if changed:
+            entry.attachments = kept
+            for ev in entry.events:
+                if ev.get("attachment_ids"):
+                    ev["attachment_ids"] = [a for a in ev["attachment_ids"] if str(a) != doc_id]
+            store.upsert_entry(uid, entry)
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- translation
+class TranslateIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    source: str = Field("ar-TN", max_length=10)
+    target: str = Field("fr", max_length=10)
+
+
+@app.post("/api/translate")
+def translate_text(body: TranslateIn, x_user_id: Optional[str] = Header(None)) -> dict:
+    uid = _uid(x_user_id)
+    text = body.text.strip()
+    source = body.source if body.source in ("ar-TN", "fr", "en") else "ar-TN"
+    target = body.target if body.target in ("ar-TN", "fr", "en") else "fr"
+    key = translation.cache_key(text, source, target)
+    cached = records.cached_translation(uid, key)
+    if cached:
+        return {**cached, "cached": True}
+
+    prof = records.profile(uid)
+    names = [n for n in (prof.get("display_name"), prof.get("doctor_name")) if n and len(n) > 2]
+    safe = text
+    for i, name in enumerate(names):
+        safe = safe.replace(name, f"⟦NAME{i}⟧")
+    drug_names = [m.get("name", "") for m in records.medications(uid)]
+    provider = None
+    if not PUBLIC_DEMO and os.environ.get("SPA_TRANSLATION_LLM", "").lower() in ("1", "true", "yes") \
+            and getattr(llm, "name", "mock") != "mock":
+        provider = translation.llm_provider(llm)
+    result = translation.translate(safe, source, target, drug_names, provider)
+    for i, name in enumerate(names):
+        result["translated"] = result["translated"].replace(f"⟦NAME{i}⟧", name)
+        result["original"] = result["original"].replace(f"⟦NAME{i}⟧", name)
+    result["source"], result["target"] = source, target
+    result["cached"] = False
+    records.cache_translation(uid, key, result)
+    return result
 
 
 @app.get("/api/deid/preview")
@@ -406,7 +666,8 @@ def deid_preview(x_user_id: Optional[str] = Header(None)) -> dict:
         "raw_text": recent[-1].raw_text if recent and recent[-1].raw_text else "",
         "attachments": [a for e in recent for a in (e.attachments or [])],
         "meals": [m for e in recent for m in (e.meals or [])],
-        "treatments": treatments.load().get("treatments", []),
+        "treatments": records.medications(uid),
+        "documents": records.documents(uid),
     }
     return deid.scrub(payload)
 
@@ -425,20 +686,34 @@ def add_event(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> 
     if entry is None:
         entry = Entry(date=day)
     event = {
+        "id": f"ev_{uuid.uuid4().hex[:12]}",
         "time": str(body.get("time") or "")[:5],
         "type": str(body.get("type") or "autre"),
         "detail": str(body.get("detail") or "")[:200],
         "severity": body.get("severity"),
         "value_g_l": body.get("value_g_l"),
         "attachment_id": body.get("attachment_id"),
+        "attachment_ids": [str(a)[:64] for a in (body.get("attachment_ids") or []) if isinstance(a, str)][:5],
         "site": body.get("site"),
-        "regions": [str(r)[:24] for r in (body.get("regions") or []) if isinstance(r, str)][:18],
+        "regions": [str(r)[:24] for r in (body.get("regions") or []) if isinstance(r, str)][:36],
     }
     entry.events = sorted([*entry.events, event], key=lambda e: e.get("time") or "99:99")
+    # Keep the structured day fields in sync with the quick-add action, so exports,
+    # the card and the report do not miss a glucose reading or an injection site.
+    if event["type"] == "glycemie" and event.get("value_g_l") is not None:
+        try:
+            entry.glycemie_g_l = float(event["value_g_l"])
+        except (TypeError, ValueError):
+            pass
+    if event["type"] == "insuline" and event.get("site"):
+        entry.insulin_site = str(event["site"])
+    if event["type"] == "repas" and event.get("detail"):
+        entry.meals = [*entry.meals, {"time": event["time"], "type": "repas",
+                                      "description": event["detail"], "attachment_id": None}]
     if event["regions"]:
         entry.body_regions = sorted({*entry.body_regions, *event["regions"]})
     store.upsert_entry(uid, entry)
-    return {"entry": entry.model_dump(mode="json")}
+    return {"entry": entry.model_dump(mode="json"), "event": event}
 
 
 app.mount("/static", StaticFiles(directory=WEB), name="static")

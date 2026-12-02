@@ -95,11 +95,26 @@ def scrub(payload: dict[str, Any]) -> dict[str, Any]:
     if "attachments" in sent:
         _withhold_media(sent.pop("attachments") or [], retained)
 
+    if "documents" in sent:
+        docs = sent.pop("documents") or []
+        retained.append(f"{len(docs)} document(s) et leur nom de fichier")
+        for d in docs:
+            retained.append(f"document : {d.get('original_name') or d.get('label_fr') or 'sans nom'}")
+
     # The card is sent for grounding, but the patient's name is not part of the reasoning.
     if isinstance(sent.get("card"), dict):
         card = dict(sent["card"])
         if card.pop("patient", None) is not None:
             retained.append("le nom du patient (dans la carte)")
+        prof = card.get("profile")
+        if isinstance(prof, dict):
+            prof = dict(prof)
+            for key, label in (("display_name", "le nom du patient"),
+                               ("doctor_name", "le nom du médecin"),
+                               ("doctor_contact", "le contact du médecin")):
+                if prof.pop(key, None):
+                    retained.append(label)
+            card["profile"] = prof
         sent["card"] = card
 
     for key in ("meals",):

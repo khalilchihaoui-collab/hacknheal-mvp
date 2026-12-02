@@ -239,9 +239,14 @@ def _apply_demo_days(entries: list[Entry]) -> None:
         ]
 
 
-def seed(store: MemoryStore, user_id: str = "demo", seed_value: int = 42) -> int:
+def seed(store: MemoryStore, user_id: str = "demo", seed_value: int = 42,
+         records: Any = None) -> int:
     ensure_media()
-    treatments.save(treatments.DEFAULT_PROFILE)
+    if records is not None:
+        records.seed_demo(user_id)
+    else:
+        # Backward-compatible path for the CLI.  The API always passes a RecordStore.
+        treatments.save(treatments.DEFAULT_PROFILE)
     store.clear_user(user_id)
     n = store.add_entries(user_id, generate(seed_value))
     store.set_flag(user_id, "2026-10-03", "impossible de sortir du lit")

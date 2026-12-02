@@ -110,18 +110,23 @@ def declared_days(entries: Iterable[Any], treatment: dict[str, Any]) -> int:
     return n
 
 
-def treatments_for_card(entries: list[Any]) -> list[dict[str, Any]]:
-    prof = load()
+def treatments_for_card(entries: list[Any], items: Any = None) -> list[dict[str, Any]]:
+    """Card view of the declared medicines.
+
+    ``items`` is the per-patient list from ``records``; when omitted we keep the old
+    single-profile behaviour for scripts and tests that do not use the record store.
+    """
+    meds = items if items is not None else load().get("treatments", [])
     days_logged = len(entries)
     out = []
-    for t in prof.get("treatments", []):
+    for t in meds:
         if not t.get("active", True):
             continue
         out.append({
-            "name": t["name"],
-            "dose_text": t["dose_text"],
-            "frequency_text": t["frequency_text"],
-            "since": t["since"],
+            "name": t.get("name", ""),
+            "dose_text": t.get("dose_text", ""),
+            "frequency_text": t.get("frequency_text", ""),
+            "since": t.get("start_date") or t.get("since", ""),
             "declared_taken_days": declared_days(entries, t),
             "days_logged": days_logged,
         })

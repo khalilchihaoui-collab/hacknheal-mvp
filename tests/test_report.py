@@ -53,7 +53,7 @@ def test_report_contents_are_grounded_in_tool_outputs():
     assert r["red_flag_mentions"][0]["flags"] == ["chest pain"]
     assert r["patient_reported"]["tried_stopped"][0]["quote"] == "I stopped LDN"
     page = report.to_html(r)
-    assert "high exertion" in page and "couldn&#x27;t work" in page and "not a diagnosis" in page
+    assert "high exertion" in page and "couldn&#x27;t work" in page and "pas un diagnostic" in page
     # every number on the page comes from the report's computed values (no LLM, no invented stats)
     text = re.sub(r"<[^>]+>", " ", page)
     sources = [r, "0-10 95% 14 28 4 1 2 3 0.001"]  # fixed labels used in the template

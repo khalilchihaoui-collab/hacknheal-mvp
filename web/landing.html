@@ -1,63 +1,109 @@
 <!doctype html>
-<html lang="fr">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0F766E">
-<title>Wa3y · démonstration</title>
-<style>
-  :root{--accent:#0F766E;--accent-ink:#0B5A54;--ink:#14181D;--muted:#6B7280;
-        --line:#E3E1DC;--bg:#F4F3EF;--panel:#fff}
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{margin:0;background:var(--bg);color:var(--ink);
-       font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Tahoma,sans-serif;
-       display:grid;place-items:center;padding:24px}
-  main{width:100%;max-width:420px}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:6px}
-  .brand img{width:34px;height:34px;border-radius:9px}
-  .lead{margin:0 0 22px;color:var(--muted);font-size:14px}
-  a.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;
-         padding:16px 18px;margin-bottom:12px;text-decoration:none;color:inherit;
-         box-shadow:0 1px 2px rgba(16,24,40,.05)}
-  a.card:active{transform:scale(.99)}
-  a.card strong{display:block;font-size:17px;margin-bottom:3px}
-  a.card span{display:block;font-size:13px;color:var(--muted)}
-  a.card .arrow{float:inline-end;color:var(--accent);font-weight:700}
-  .ar{direction:rtl;text-align:right;font-family:"Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif}
-  footer{margin-top:18px;font-size:12px;color:var(--muted);line-height:1.6}
-  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;
-        background:#E6F2F0;color:var(--accent-ink);border:1px solid #CFE5E1;margin-bottom:14px}
-</style>
+<title>Wa3y · وعي</title>
+<link rel="stylesheet" href="/static/shared/app.css">
+<link rel="stylesheet" href="/static/landing.css">
 </head>
 <body>
-<main>
-  <div class="brand"><img id="logo" alt="" hidden><span id="brandName">Wa3y</span></div>
-  <span class="pill">Hack’N’Heal 2026 · Track 02 · Area A</span>
-  <p class="lead">Le journal rapporte. Il ne mesure pas, il ne conclut pas.
-    Démonstration avec un patient synthétique (Ali, 47 ans, diabète de type 2).</p>
+<a class="skip-link" href="#main" data-i18n="skip_to_content">المحتوى</a>
 
-  <a class="card ar" href="/patient">
-    <strong>أنا المريض <span class="arrow">‹</span></strong>
-    <span>سجّل نهارك بالدارجة: احكي، ولا اختار من الأيقونات.</span>
-  </a>
+<div class="landing-shell">
+  <header class="landing-top">
+    <a class="brand" href="/" aria-label="Wa3y">
+      <img id="logo" alt="" hidden>
+      <span id="brandName">وعي</span>
+    </a>
+    <div class="landing-tools">
+      <span class="badge" data-i18n="landing_demo">نسخة تجريبية · معطيات صناعية</span>
+      <label class="landing-lang">
+        <span class="sr-only" data-i18n="landing_lang_label">اللغة</span>
+        <select id="langSelect" aria-label="اللغة"></select>
+      </label>
+    </div>
+  </header>
 
-  <a class="card" href="/clinician">
-    <strong>Revue clinicien <span class="arrow">›</span></strong>
-    <span>La carte structurée, puis un fil de réponses en blocs — jamais de prose.</span>
-  </a>
+  <main id="main">
+    <section class="hero" aria-labelledby="heroTitle">
+      <p class="eyebrow" data-i18n="landing_eyebrow">جرد صحي · سكري</p>
+      <h1 id="heroTitle" data-i18n="landing_title">نهارك، بكلامك.</h1>
+      <p class="hero-lead" data-i18n="landing_lead">وعي يحوّل شوية كلام كل نهار لجرد واضح يقراه طبيبك.</p>
+      <div class="hero-rule" aria-hidden="true">
+        <span data-i18n="landing_how_1_title">احكي</span>
+        <i></i>
+        <span data-i18n="landing_how_2_title">الجرد ينظم</span>
+        <i></i>
+        <span data-i18n="landing_how_3_title">الطبيب يقرا</span>
+      </div>
+    </section>
 
-  <footer>
-    Données synthétiques · aucun diagnostic, aucune dose, aucune prédiction de poussée.
-    Tout tourne sur un seul appareil ; le mode hors ligne est le mode de démonstration.
+    <section class="roles" data-i18n-aria="landing_roles_label" aria-label="اختيار الدور">
+      <a class="role-card role-patient" href="/patient">
+        <span class="role-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z"/></svg>
+        </span>
+        <span class="role-kicker" data-i18n="landing_patient_title">أنا مريض</span>
+        <strong data-i18n="landing_patient_cta">افتح الجرد</strong>
+        <p data-i18n="landing_patient_desc">سجّل نهارك بالدارجة.</p>
+        <span class="role-arrow" aria-hidden="true">←</span>
+      </a>
+
+      <a class="role-card role-clinician" href="/clinician">
+        <span class="role-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v5h5M9 13h7M9 17h5"/></svg>
+        </span>
+        <span class="role-kicker" data-i18n="landing_clinician_title">أنا طبيب</span>
+        <strong data-i18n="landing_clinician_cta">افتح المراجعة</strong>
+        <p data-i18n="landing_clinician_desc">ملخص منظم.</p>
+        <span class="role-arrow" aria-hidden="true">←</span>
+      </a>
+    </section>
+
+    <section class="how" aria-labelledby="howTitle">
+      <div class="section-head">
+        <h2 id="howTitle" data-i18n="landing_how_title">كيفاش يخدم</h2>
+      </div>
+      <ol class="steps">
+        <li>
+          <span class="step-n" aria-hidden="true">01</span>
+          <h3 data-i18n="landing_how_1_title">احكي</h3>
+          <p data-i18n="landing_how_1_text">جملة، تصويرة، صوت.</p>
+        </li>
+        <li>
+          <span class="step-n" aria-hidden="true">02</span>
+          <h3 data-i18n="landing_how_2_title">الجرد ينظم</h3>
+          <p data-i18n="landing_how_2_text">الأحداث تتصل بنهارها.</p>
+        </li>
+        <li>
+          <span class="step-n" aria-hidden="true">03</span>
+          <h3 data-i18n="landing_how_3_title">الطبيب يقرا</h3>
+          <p data-i18n="landing_how_3_text">ملخص قصير، بمصادرو.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="boundaries" aria-labelledby="limitsTitle">
+      <div>
+        <p class="eyebrow" data-i18n="landing_limits_title">شنوة وعي ما يعملش</p>
+        <ul>
+          <li data-i18n="landing_limit_1">ما يعطي حتى تشخيص.</li>
+          <li data-i18n="landing_limit_2">ما يتوقعش نوبة.</li>
+          <li data-i18n="landing_limit_3">ما فماش معطيات حقيقية.</li>
+        </ul>
+      </div>
+      <p class="boundaries-note" data-i18n="landing_footer">مشروع Hack’N’Heal 2026 · Track 02 · Area A.</p>
+    </section>
+  </main>
+
+  <footer class="landing-foot">
+    <span>Wa3y · وعي</span>
+    <span data-i18n="landing_footer">مشروع Hack’N’Heal 2026 · Track 02 · Area A.</span>
   </footer>
-</main>
-<script>
-  fetch("/api/brand").then(r => r.json()).then(b => {
-    document.getElementById("brandName").textContent = b.name || "Wa3y";
-    if (b.logo) { const i = document.getElementById("logo"); i.src = b.logo; i.hidden = false; }
-    document.title = (b.name || "Wa3y") + " · démonstration";
-  }).catch(() => {});
-</script>
+</div>
+
+<script type="module" src="/static/landing.js"></script>
 </body>
 </html>
