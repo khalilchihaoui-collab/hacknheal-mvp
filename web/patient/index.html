@@ -15,54 +15,147 @@
       <img id="logo" alt="" hidden>
       <span id="brandName">وعي</span>
     </div>
-    <nav class="toggle" aria-label="الفضاء">
-      <span class="on">أنا</span>
+    <div class="top-actions">
+      <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="الوضع الداكن" title="الوضع الداكن">☾</button>
+      <nav class="toggle" aria-label="فضاء المريض">
+        <button id="journalTab" class="on" type="button">اليوم</button>
+        <button id="medicalTab" type="button">ملفّي</button>
       <a href="/clinician">الطبيب</a>
-    </nav>
+      </nav>
+    </div>
   </header>
 
   <main id="scroll">
-    <section class="hello">
-      <h1>كيفاش تحس روحك اليوم؟</h1>
-      <p class="muted" id="dateLine">—</p>
-    </section>
+    <div id="journalView">
+      <section class="hello">
+        <h1>كيفاش تحس روحك اليوم؟</h1>
+        <p class="muted" id="dateLine">—</p>
+      </section>
 
-    <section class="mic-wrap">
-      <button id="micBtn" class="mic" aria-label="احكي">
-        <span class="mic-icon">🎙</span>
-        <span class="mic-label">احكي</span>
-      </button>
-      <p class="hint" id="micHint">ولا اكتب تحت، كيما تحب</p>
-    </section>
+      <section class="mic-wrap">
+        <button id="micBtn" class="mic" aria-label="احكي">
+          <span class="mic-icon">🎙</span>
+          <span class="mic-label">احكي</span>
+        </button>
+        <p class="hint" id="micHint">ولا اكتب تحت، كيما تحب</p>
+      </section>
 
-    <section class="grid" id="grid" aria-label="زيد حاجة">
-      <button data-type="symptome" data-label="وجيعة"><span>🩹</span>وجيعة</button>
-      <button data-type="insuline" data-label="إنسولين"><span>💉</span>إنسولين</button>
-      <button data-type="repas" data-label="ماكلة"><span>🍽</span>ماكلة</button>
-      <button data-type="glycemie" data-label="سكّر الدم"><span>🩸</span>سكّر الدم</button>
-      <button data-type="mesure" data-label="تصويرة"><span>📷</span>تصويرة</button>
-      <button data-type="autre" data-label="أخرى"><span>➕</span>أخرى</button>
-    </section>
+      <section class="grid" id="grid" aria-label="زيد حاجة">
+        <button data-type="symptome" data-label="وجيعة"><span>🩹</span>وجيعة</button>
+        <button data-type="insuline" data-label="إنسولين"><span>💉</span>إنسولين</button>
+        <button data-type="repas" data-label="ماكلة"><span>🍽</span>ماكلة</button>
+        <button data-type="glycemie" data-label="سكّر الدم"><span>🩸</span>سكّر الدم</button>
+        <button data-type="mesure" data-label="تصويرة"><span>📷</span>تصويرة</button>
+        <button data-type="autre" data-label="أخرى"><span>➕</span>أخرى</button>
+      </section>
 
-    <section class="write">
-      <label class="sr" for="note">اكتب هنا</label>
-      <textarea id="note" rows="3" maxlength="900" placeholder="مثال: نمت 3 سوايع، خذيت إنسولين، و بعدها حسيت بدوخة…"></textarea>
-      <div class="write-row">
-        <button id="sendBtn" class="primary">سجّل اليوم</button>
-        <span id="status" class="status" role="status"></span>
-      </div>
-    </section>
+      <section class="write">
+        <label class="sr" for="note">اكتب هنا</label>
+        <textarea id="note" rows="3" maxlength="900" placeholder="مثال: نمت 3 سوايع، خذيت إنسولين، و بعدها حسيت بدوخة…"></textarea>
+        <div class="write-row">
+          <button id="sendBtn" class="primary">سجّل اليوم</button>
+          <span id="status" class="status" role="status"></span>
+        </div>
+      </section>
 
-    <section class="day">
-      <h2>الجرد متاع اليوم</h2>
-      <ul id="timeline" class="timeline"></ul>
-      <p id="emptyDay" class="muted small" hidden>ما فماش معطيات اليوم. احكي ولا اختار من فوق.</p>
-    </section>
+      <section class="day">
+        <h2>الجرد متاع اليوم</h2>
+        <ul id="timeline" class="timeline"></ul>
+        <p id="emptyDay" class="muted small" hidden>ما فماش معطيات اليوم. احكي ولا اختار من فوق.</p>
+      </section>
 
-    <p class="disclaimer">
-      ملاحظة: هذي ملاحظات شخصية برك. ماهيش تشخيص ولا نصيحة طبية، و ما تبدّلش الدوا.
-      كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.
-    </p>
+      <p class="disclaimer">
+        ملاحظة: هذي ملاحظات شخصية برك. ماهيش تشخيص ولا نصيحة طبية، و ما تبدّلش الدوا.
+        كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.
+      </p>
+    </div>
+
+    <section id="medicalView" class="medical" lang="ar" dir="rtl" hidden>
+      <header class="medical-head">
+        <div>
+          <h1 id="medicalTitle">ملفّي الصحي</h1>
+          <p id="medicalIntro" class="muted">معلوماتك اللي تسجّلها إنت، باش تلقاهم في بلاصة وحدة.</p>
+        </div>
+        <div class="languages" role="group" aria-label="لغة الملف">
+          <button type="button" data-med-lang="ar" aria-pressed="true">دارجة</button>
+          <button type="button" data-med-lang="fr" aria-pressed="false">Français</button>
+          <button type="button" data-med-lang="en" aria-pressed="false">English</button>
+        </div>
+      </header>
+      <p id="medicalPrivacy" class="privacy-note">المعلومات والتصاور يبقاو في المتصفح هذا، وما يتبعثوش للسيرفر ولا للإنترنت. كان تمسح بيانات المتصفح، ينجم الملف يضيع.</p>
+
+      <section class="medical-section">
+        <h2 id="profileSectionTitle">معلوماتي وحساسيّاتي</h2>
+        <form id="patientProfileForm" class="record-form">
+          <label for="profileName" id="profileNameLabel">الاسم اللي تحب يظهر</label>
+          <input id="profileName" type="text" maxlength="80">
+          <div class="form-pair">
+            <div><label for="profileAge" id="profileAgeLabel">العمر</label><input id="profileAge" type="number" min="0" max="120"></div>
+            <div><label for="profileDiabetes" id="profileDiabetesLabel">نوع السكري</label><input id="profileDiabetes" type="text" maxlength="80"></div>
+          </div>
+          <div class="form-pair">
+            <div><label for="profileWeight" id="profileWeightLabel">الوزن (كغ)</label><input id="profileWeight" type="number" min="0" max="400" step="0.1"></div>
+            <div><label for="profileHeight" id="profileHeightLabel">الطول (سم)</label><input id="profileHeight" type="number" min="0" max="250"></div>
+          </div>
+          <label for="profileRegion" id="profileRegionLabel">المدينة / المنطقة</label>
+          <input id="profileRegion" type="text" maxlength="100">
+          <label for="profileAllergies" id="profileAllergiesLabel">الحساسيّات اللي صرّحت بيهم</label>
+          <textarea id="profileAllergies" rows="2" maxlength="500"></textarea>
+          <p id="allergyPrivacy" class="form-hint">الحساسيّات تتخزّن في المتصفح هذا فقط وتظهر في مراجعة الطبيب على نفس الجهاز.</p>
+          <button class="primary" id="saveProfile" type="submit">احفظ معلوماتي</button>
+        </form>
+      </section>
+
+      <section class="medical-section">
+        <h2 id="medSectionTitle">أدويتي</h2>
+        <form id="medForm" class="record-form">
+          <label for="medName" id="medNameLabel">اسم الدوا *</label>
+          <input id="medName" name="name" type="text" maxlength="120" required>
+          <label for="medPhoto" id="medPhotoLabel">تصويرة العلبة ولا الوصفة (اختياري)</label>
+          <input id="medPhoto" name="photo" type="file" accept="image/*">
+          <p id="photoLimit" class="form-hint">تصويرة واحدة، حتى 8 ميغا. ما تتبعثش من الجهاز.</p>
+          <div class="form-pair">
+            <div><label for="medDose" id="medDoseLabel">الكمية المكتوبة في الوصفة</label><input id="medDose" name="dose" type="text" maxlength="120"></div>
+            <div><label for="medFrequency" id="medFrequencyLabel">قدّاش من مرة؟</label><input id="medFrequency" name="frequency" type="text" maxlength="120"></div>
+          </div>
+          <label for="medSchedule" id="medScheduleLabel">وقتاش تاخذو؟ (اختياري)</label>
+          <input id="medSchedule" name="schedule" type="text" maxlength="160">
+          <div class="form-pair">
+            <div><label for="medStart" id="medStartLabel">وقتاش بديت؟</label><input id="medStart" name="start" type="date"></div>
+            <div><label for="medEnd" id="medEndLabel">وقتاش وفّيت؟ (اختياري)</label><input id="medEnd" name="end" type="date"></div>
+          </div>
+          <label for="medPrescriber" id="medPrescriberLabel">الطبيب أو الصيدلي (اختياري)</label>
+          <input id="medPrescriber" name="prescriber" type="text" maxlength="120">
+          <label for="medNotes" id="medNotesLabel">ملاحظات أخرى (اختياري)</label>
+          <textarea id="medNotes" name="notes" rows="2" maxlength="600"></textarea>
+          <button class="primary" id="saveMed" type="submit">زيد الدوا</button>
+        </form>
+        <p id="medEmpty" class="muted small">ما تسجّل حتى دوا توّا.</p>
+        <ul id="medList" class="record-list"></ul>
+      </section>
+
+      <section class="medical-section">
+        <h2 id="testSectionTitle">تحالِيلي وفحوصاتي</h2>
+        <form id="testForm" class="record-form">
+          <label for="testName" id="testNameLabel">اسم التحليل ولا الفحص *</label>
+          <input id="testName" name="name" type="text" maxlength="120" required>
+          <div class="form-pair">
+            <div><label for="testDate" id="testDateLabel">التاريخ</label><input id="testDate" name="date" type="date"></div>
+            <div><label for="testPlace" id="testPlaceLabel">وين عملتو؟</label><input id="testPlace" name="place" type="text" maxlength="160"></div>
+          </div>
+          <label for="testResult" id="testResultLabel">النتيجة ولا ملاحظة (اختياري)</label>
+          <textarea id="testResult" name="result" rows="2" maxlength="600"></textarea>
+          <label for="testPhoto" id="testPhotoLabel">تصويرة النتيجة (اختياري)</label>
+          <input id="testPhoto" name="photo" type="file" accept="image/*">
+          <p class="form-hint" id="testPhotoLimit">تصويرة واحدة، حتى 8 ميغا. ما تتبعثش من الجهاز.</p>
+          <button class="primary" id="saveTest" type="submit">زيد الفحص</button>
+        </form>
+        <p id="testEmpty" class="muted small">ما تسجّل حتى فحص توّا.</p>
+        <ul id="testList" class="record-list"></ul>
+      </section>
+      <p id="medicalDisclaimer" class="disclaimer">هذا دفتر للمعلومات اللي صرّحت بيها إنت. ما يعطيش تشخيص ولا نصيحة، وما يبدّلش الوصفة ولا كلام طبيبك.</p>
+      <p id="medicalStatus" class="status" role="status" aria-live="polite"></p>
+    </section>
   </main>
 
   <div id="sheet" class="sheet" hidden>
