@@ -3,6 +3,7 @@
   "use strict";
 
   const $ = (s, r = document) => r.querySelector(s);
+  const t = (key, ...args) => window.wa3yI18n.t(key, ...args);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -10,7 +11,7 @@
   document.documentElement.dataset.theme = localStorage.getItem("wa3y_theme") === "dark" ? "dark" : "light";
   function updateThemeButton() {
     const dark = document.documentElement.dataset.theme === "dark";
-    const label = dark ? "Activer le thème clair" : "Activer le thème sombre";
+    const label = t(dark ? "darkOff" : "darkOn");
     themeToggle.textContent = dark ? "☀" : "☾";
     themeToggle.setAttribute("aria-pressed", String(dark));
     themeToggle.setAttribute("aria-label", label);
@@ -23,12 +24,47 @@
     localStorage.setItem("wa3y_theme", document.documentElement.dataset.theme);
     updateThemeButton();
   });
+  document.addEventListener("wa3y:languagechange", updateThemeButton);
+
+  const fontSizeGroup = $(".font-size-controls");
+  const fontSmaller = $("#fontSmaller");
+  const fontLarger = $("#fontLarger");
+  const fontScales = [0.9, 1, 1.1, 1.2, 1.3];
+  const baseFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  let fontScaleIndex = fontScales.indexOf(Number(localStorage.getItem("wa3y_font_scale")));
+  if (fontScaleIndex < 0) fontScaleIndex = 1;
+  function updateFontScale(persist = false) {
+    const scale = fontScales[fontScaleIndex];
+    document.documentElement.style.fontSize = `${baseFontSize * scale}px`;
+    fontSizeGroup.setAttribute("aria-label", `${t("fontSize")}: ${Math.round(scale * 100)}%`);
+    fontSmaller.disabled = fontScaleIndex === 0;
+    fontLarger.disabled = fontScaleIndex === fontScales.length - 1;
+    if (persist) localStorage.setItem("wa3y_font_scale", String(scale));
+  }
+  updateFontScale();
+  fontSmaller.addEventListener("click", () => {
+    fontScaleIndex = Math.max(0, fontScaleIndex - 1);
+    updateFontScale(true);
+  });
+  fontLarger.addEventListener("click", () => {
+    fontScaleIndex = Math.min(fontScales.length - 1, fontScaleIndex + 1);
+    updateFontScale(true);
+  });
+  document.addEventListener("wa3y:languagechange", () => updateFontScale());
 
   const UID = (() => {
     let u = localStorage.getItem("wa3y_uid");
     if (!u) { u = "demo"; localStorage.setItem("wa3y_uid", u); }
     return u;
   })();
+  const EN_QUESTIONS = {
+    "Quels sont les motifs rapportés ?": "What patterns are reported?",
+    "Quelle est l’évolution sur les 14 derniers jours ?": "What changed over the last 14 days?",
+    "Qu’est-ce qui n’est pas rapporté ?": "What was not reported?",
+    "Quelles sont les limites et les sources ?": "What are the limitations and sources?",
+  };
+  const displayedQuestion = (question) =>
+    window.wa3yI18n.language === "en" ? EN_QUESTIONS[question] || question : question;
 
   async function api(path, opts = {}) {
     const res = await fetch(path, {
@@ -47,7 +83,7 @@
   api("/api/brand").then((b) => {
     $("#brandName").textContent = b.name || "Wa3y";
     if (b.logo) { const img = $("#logo"); img.src = b.logo; img.hidden = false; }
-    document.title = `Revue clinicien · ${b.name || ""}`.trim();
+    document.title = `${t("clinician")} · ${b.name || ""}`.trim();
   }).catch(() => {});
 
   /* ---------------------------------------------------------------- offline */
@@ -69,9 +105,9 @@
   function renderCard(card, profile = {}) {
     const el = $("#card");
     if (!card || card.empty) {
-      el.innerHTML = `<h2>Récapitulatif</h2>
-        <p class="muted">Aucune donnée. Chargez la démonstration synthétique pour commencer.</p>
-        <button class="mbtn" id="seedBtn">Charger le patient de démonstration</button>`;
+      el.innerHTML = `<h2>${t("summary")}</h2>
+        <p class="muted">${t("noData")}</p>
+        <button class="mbtn" id="seedBtn">${t("loadDemo")}</button>`;
       $("#seedBtn")?.addEventListener("click", async () => {
         await api("/api/seed/demo", { method: "POST" });
         location.reload();
@@ -83,58 +119,58 @@
     const initials = String(card.patient || "Patient").trim().split(/\s+/).slice(0, 2)
       .map((part) => part[0] || "").join("").toUpperCase();
     const profileBits = [
-      card.profile?.age != null ? `${esc(card.profile.age)} ans` : "",
+      card.profile?.age != null ? `${esc(card.profile.age)} ${t("yearsOld")}` : "",
       card.profile?.diabetes_type ? esc(String(card.profile.diabetes_type).replace("type2", "type 2").replace("type1", "type 1")) : "",
       card.profile?.weight_kg != null ? `${esc(String(card.profile.weight_kg).replace(".", ","))} kg` : "",
     ].filter(Boolean);
     const treatmentCards = card.treatments.map((t) => `<li class="treatment-item">
       <span class="treatment-mark" aria-hidden="true">＋</span>
       <div><strong>${esc(t.name)}</strong><p>${esc(t.dose_text)} <span>·</span> ${esc(t.frequency_text)}</p>
-        <small>Depuis ${esc(t.since)} · ${esc(t.declared_taken_days)}/${esc(t.days_logged)} jours avec prise déclarée</small></div>
+        <small>${t("since")} ${esc(t.since)} · ${esc(t.declared_taken_days)}/${esc(t.days_logged)} ${t("daysWithReportedDose")}</small></div>
     </li>`).join("");
     const reported = card.reported.map((r) => `<li class="symptom-chip">
       <span>${esc(r.label)}</span><strong>${esc(r.days)} j</strong>
-      <small>moy. ${decimal(Math.round(r.mean * 10) / 10)} · max ${esc(r.max)}</small>
+      <small>${t("symptomAverage")} ${decimal(Math.round(r.mean * 10) / 10)} · ${t("maximum")} ${esc(r.max)}</small>
     </li>`).join("");
     const trend = card.recent_change ? (() => {
       const rc = card.recent_change, ci = rc.ci95_difference;
       return `<aside class="trend-note"><span class="trend-icon" aria-hidden="true">↗</span>
-        <div><strong>Évolution récente · 14 jours</strong>
+        <div><strong>${t("recentChange")}</strong>
         <p>${esc(String(rc.difference > 0 ? "+" : "") + String(rc.difference).replace(".", ","))} pts
           <span class="tag">T2</span></p>
-        <small>IC 95 % : ${decimal(ci[0])} à ${decimal(ci[1])} · ${ci[0] <= 0 && ci[1] >= 0 ? "intervalle incluant 0, évolution incertaine" : "observation descriptive, non causale"}</small>
+        <small>${t("confidenceInterval")} : ${decimal(ci[0])} à ${decimal(ci[1])} · ${ci[0] <= 0 && ci[1] >= 0 ? t("uncertainInterval") : t("causalObservation")}</small>
         </div></aside>`;
     })() : "";
     const allergies = (localStorage.getItem(`wa3y_allergies_${UID}`) || "").trim();
     const allergyPanel = `<section class="allergy-panel"><span class="allergy-icon" aria-hidden="true">!</span>
-      <div><strong>Allergies déclarées</strong><p>${allergies ? esc(allergies) : "Aucune allergie renseignée dans le profil de ce navigateur."}</p>
-      <small>Information déclarée · profil local au navigateur</small></div></section>`;
+      <div><strong>${t("declaredAllergies")}</strong><p>${allergies ? esc(allergies) : t("noAllergyForBrowser")}</p>
+      <small>${t("localProfile")}</small></div></section>`;
     el.innerHTML = `<div class="summary-hero">
       <div class="patient-avatar" aria-hidden="true">${esc(initials)}</div>
-      <div class="summary-identity"><span class="eyebrow">Vue de consultation</span>
-        <h2>Récapitulatif</h2><strong>${esc(card.patient || "Patient")}</strong>
+      <div class="summary-identity"><span class="eyebrow">${t("consultationView")}</span>
+        <h2>${t("summary")}</h2><strong>${esc(card.patient || t("patient"))}</strong>
         <p>${profileBits.length ? `${profileBits.join(" · ")}<br>` : ""}${profile.region ? `⌖ ${esc(profile.region)}<br>` : ""}${esc(p.start)} <span>→</span> ${esc(p.end)}</p></div>
-      <span class="source-pill">T1 · journal</span>
+      <span class="source-pill">${t("sourceJournal")}</span>
     </div>
     <div class="summary-metrics">
-      <div class="metric"><span>Jours consignés</span><strong>${esc(p.days_logged)}</strong><small>sur la période</small></div>
-      <div class="metric metric-accent"><span>Couverture</span><strong>${decimal(p.coverage_pct)}<i>%</i></strong><small>du calendrier attendu</small></div>
-      <div class="metric"><span>Plus grand intervalle</span><strong>${esc(p.longest_gap_days)}<i> j</i></strong><small>sans entrée</small></div>
+      <div class="metric"><span>${t("loggedDays")}</span><strong>${esc(p.days_logged)}</strong><small>${t("period")}</small></div>
+      <div class="metric metric-accent"><span>${t("coverage")}</span><strong>${decimal(p.coverage_pct)}<i>%</i></strong><small>${t("daysCoverage")}</small></div>
+      <div class="metric"><span>${t("longestGap")}</span><strong>${esc(p.longest_gap_days)}<i> ${t("gapDays")}</i></strong><small>${t("noEntryPeriod")}</small></div>
     </div>
-    <div class="summary-section"><div class="section-title"><span>Traitements déclarés</span><small>${card.treatments.length} au dossier</small></div>
-      ${treatmentCards ? `<ul class="treatment-list">${treatmentCards}</ul>` : `<p class="muted small">Aucun traitement déclaré dans ce récapitulatif.</p>`}
+    <div class="summary-section"><div class="section-title"><span>${t("declaredTreatments")}</span><small>${card.treatments.length} ${t("treatmentsInRecord")}</small></div>
+      ${treatmentCards ? `<ul class="treatment-list">${treatmentCards}</ul>` : `<p class="muted small">${t("noTreatment")}</p>`}
     </div>
     ${allergyPanel}
-    <div class="summary-section"><div class="section-title"><span>Éléments rapportés</span><small>Pas une conclusion clinique</small></div>
-      ${reported ? `<ul class="symptom-list">${reported}</ul>` : `<p class="muted small">Aucun symptôme rapporté dans la période.</p>`}
+    <div class="summary-section"><div class="section-title"><span>${t("reportedElements")}</span><small>${t("notAConclusion")}</small></div>
+      ${reported ? `<ul class="symptom-list">${reported}</ul>` : `<p class="muted small">${t("noSymptoms")}</p>`}
     </div>
-    <div class="not-reported"><span>Non rapporté</span><p>${card.not_reported.length ? card.not_reported.map(esc).join(" · ") : "Aucun élément de cette liste n’est rapporté."}</p></div>
+    <div class="not-reported"><span>${t("notReported")}</span><p>${card.not_reported.length ? card.not_reported.map(esc).join(" · ") : t("noReportedItems")}</p></div>
     ${trend}
-    <section class="health-panel" id="healthPanel"><div class="section-title"><span>Glycémie & prises d’insuline déclarées</span><small>Repères dans le temps</small></div>
-      <p class="chart-loading">Chargement des mesures consignées…</p></section>`;
+    <section class="health-panel" id="healthPanel"><div class="section-title"><span>${t("insulinLabel")}</span><small>${t("timeMarkers")}</small></div>
+      <p class="chart-loading">${t("loadingMeasures")}</p></section>`;
 
     $("#patientName").textContent = card.patient || "—";
-    $("#periodLabel").textContent = `${p.days_logged} j`;
+    $("#periodLabel").textContent = `${p.days_logged} ${t("patientDays")}`;
   }
 
   function renderHealthChart(entries, declaredTreatments = []) {
@@ -163,10 +199,11 @@
     const dates = entries.map((entry) => entry.date).filter(Boolean).sort();
     const minDate = dates[0] ? new Date(`${dates[0]}T00:00:00`) : null;
     const maxDate = dates.at(-1) ? new Date(`${dates.at(-1)}T00:00:00`) : null;
-    const fmtDate = (date) => new Date(`${date}T00:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+    const dateLocale = window.wa3yI18n.language === "en" ? "en-US" : "fr-FR";
+    const fmtDate = (date) => new Date(`${date}T00:00:00`).toLocaleDateString(dateLocale, { day: "2-digit", month: "short" });
     if (!readings.length) {
-      panel.innerHTML = `<div class="section-title"><span>Glycémie & prises d’insuline déclarées</span><small>Repères dans le temps</small></div>
-        <p class="muted small">Aucune mesure de glycémie consignée sur cette période. Ajoutez une lecture depuis l’espace patient pour la voir ici.</p>`;
+      panel.innerHTML = `<div class="section-title"><span>${t("insulinLabel")}</span><small>${t("timeMarkers")}</small></div>
+        <p class="muted small">${t("noGlucosePeriod")}</p>`;
       return;
     }
 
@@ -199,14 +236,14 @@
       return `<path d="M${xpos - 4},${height - bottom + 12} L${xpos},${height - bottom + 4} L${xpos + 4},${height - bottom + 12} Z" class="insulin-point">
         <title>${esc(date)} · prise d’insuline déclarée</title></path>`;
     }).join("");
-    panel.innerHTML = `<div class="section-title"><span>Glycémie & prises d’insuline déclarées</span><small>${readings.length} mesure(s) · ${insulinDays.size} journée(s) avec prise déclarée</small></div>
-      <div class="chart-wrap"><svg class="health-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mesures de glycémie en grammes par litre au fil du temps, avec marqueurs pour les jours où l’insuline est déclarée">
+    panel.innerHTML = `<div class="section-title"><span>${t("insulinLabel")}</span><small>${readings.length} ${t("glucoseUnits")} · ${insulinDays.size} ${t("insulinDays")}</small></div>
+      <div class="chart-wrap"><svg class="health-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${t("insulinChartTitle")}">
         ${grid}<path d="${path}" class="glucose-line"/>${points}${insulinMarkers}
         <text x="${left}" y="${height - 7}" class="chart-axis">${minDate ? fmtDate(dates[0]) : ""}</text>
         <text x="${width - right}" y="${height - 7}" text-anchor="end" class="chart-axis">${maxDate ? fmtDate(dates.at(-1)) : ""}</text>
       </svg></div>
-      <div class="chart-legend"><span><i class="legend-line"></i>Glycémie (g/L)</span><span><i class="legend-insulin"></i>Prise d’insuline déclarée</span></div>
-      <p class="chart-caveat">Repères descriptifs seulement : les marqueurs ne montrent pas un lien de cause à effet et ne servent pas à ajuster une dose.</p>`;
+      <div class="chart-legend"><span><i class="legend-line"></i>${t("glucose")}</span><span><i class="legend-insulin"></i>${t("insulinDeclared")}</span></div>
+      <p class="chart-caveat">${t("insulinChartCaveat")}</p>`;
   }
 
   /* ---------------------------------------------------------------- blocks */
@@ -222,7 +259,7 @@
       .replace(/\{\{A:([A-Za-z0-9_]{1,32})\}\}/g, (_, id) =>
         `<button class="mbtn tok" data-audio="${id}" data-label="▶${dur(id)}">▶${dur(id)}</button>`)
       .replace(/\{\{I:([A-Za-z0-9_]{1,32})\}\}/g, (_, id) =>
-        `<button class="mbtn tok img" data-image="${id}" aria-label="Voir la photo">📷</button>`);
+        `<button class="mbtn tok img" data-image="${id}" aria-label="${t("viewPhoto")}">📷</button>`);
   }
 
   function blockHTML(b) {
@@ -232,38 +269,38 @@
           <p>${renderText(b.text, b.durations)}</p></div>`;
 
       case "chain":
-        return `<div class="blk"><div class="blk-t"><span class="n">2</span>Chaîne du contexte · ${esc(b.date)}</div>
+        return `<div class="blk"><div class="blk-t"><span class="n">2</span>${t("chain")} · ${esc(b.date)}</div>
           <ul class="chain">${b.items.map((i) => `<li><time>${esc(i.time || "--:--")}</time>
             <span><span class="kind">${esc(i.kind)}</span><span class="sep"> · </span>${esc(i.text)}${
               (i.regions || []).map((r) => `<span class="reg">${esc(r)}</span>`).join("")
             }</span></li>`).join("")}</ul></div>`;
 
       case "quote":
-        return `<div class="blk"><div class="blk-t"><span class="n">3</span>Ses mots</div>
+        return `<div class="blk"><div class="blk-t"><span class="n">3</span>${t("patientWords")}</div>
           <blockquote class="quote"><span class="txt">${renderText(b.text, b.durations)}</span>
-          <span class="meta">${esc(b.date)}${b.audio ? " · note vocale" : ""}</span></blockquote></div>`;
+          <span class="meta">${esc(b.date)}${b.audio ? ` · ${t("patientQuote")}` : ""}</span></blockquote></div>`;
 
       case "media": {
         const tokens = b.tokens || [
           ...(b.audio || []).map((id) => `{{A:${id}}}`),
           ...(b.images || []).map((id) => `{{I:${id}}}`),
         ].join(" ");
-        return `<div class="blk"><div class="blk-t"><span class="n">4</span>Médias</div>
+        return `<div class="blk"><div class="blk-t"><span class="n">4</span>${t("mediaBlock")}</div>
           <div class="media-row">${renderText(tokens, b.durations)}</div></div>`;
       }
 
       case "stats":
-        return `<div class="blk"><div class="blk-t"><span class="n">5</span>Statistiques</div><div class="stats">
+        return `<div class="blk"><div class="blk-t"><span class="n">5</span>${t("statistics")}</div><div class="stats">
           ${b.items.map((i) => `<div class="stat"><span class="slot">${esc(i.slot || "T1")}</span>
             <span class="lbl">${esc(i.label)}</span><span class="val">${esc(i.value)}</span></div>`).join("")}
           </div></div>`;
 
       case "limits":
-        return `<div class="blk"><div class="blk-t"><span class="n">6</span>Limites · sources</div>
-          <p class="limits">${esc(b.text)}<br>Sources : <span class="src">${esc((b.sources || []).join(" · ") || "—")}</span></p></div>`;
+        return `<div class="blk"><div class="blk-t"><span class="n">6</span>${t("limitsSources")}</div>
+          <p class="limits">${esc(b.text)}<br>${t("sourcesLabel")} : <span class="src">${esc((b.sources || []).join(" · ") || t("noSources"))}</span></p></div>`;
 
       case "refusal":
-        return `<div class="blk refusal"><div class="blk-t"><span class="n">!</span>Hors périmètre</div>
+        return `<div class="blk refusal"><div class="blk-t"><span class="n">!</span>${t("outsideScope")}</div>
           <p>${esc(b.text)}</p>
           ${b.observed?.length ? `<ul>${b.observed.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>` : ""}</div>`;
 
@@ -274,12 +311,13 @@
 
   function aiCardHTML(msg) {
     const blocks = (msg.blocks || []).map(blockHTML).join("");
+    const mode = msg.mode === "déterministe" ? t("deterministic") : msg.mode || t("deterministic");
     return `<div class="ai" data-id="${esc(msg.id || "")}">
-      <div class="ai-head"><span class="dotlive"></span>Réponse structurée · ${esc(msg.mode || "déterministe")}</div>
+      <div class="ai-head"><span class="dotlive"></span>${t("structuredAnswer")} · ${esc(mode)}</div>
       ${blocks}
       <div class="ai-foot">
-        <span>${(msg.sources || []).length} source(s)</span>
-        <button data-deid>Données envoyées au modèle</button>
+        <span>${(msg.sources || []).length} ${t("sentSources")}</span>
+        <button data-deid>${t("modelData")}</button>
       </div>
     </div>`;
   }
@@ -290,6 +328,9 @@
     d.textContent = text;
     return d;
   }
+
+  const uiData = { card: null, profile: {}, entries: [], treatments: [] };
+  let threadMessages = [];
 
   function addAI(msg) {
     const wrap = document.createElement("div");
@@ -310,7 +351,7 @@
 
   function stopAudio() {
     player.pause();
-    if (playingBtn) { playingBtn.classList.remove("playing"); playingBtn.textContent = playingBtn.dataset.label || "▶ Audio"; }
+    if (playingBtn) { playingBtn.classList.remove("playing"); playingBtn.textContent = playingBtn.dataset.label || `▶ ${t("audio")}`; }
     playingBtn = null;
   }
 
@@ -326,11 +367,11 @@
         await player.play();
         playingBtn = audioBtn;
         audioBtn.classList.add("playing");
-        audioBtn.textContent = "⏸ En lecture";
+        audioBtn.textContent = `⏸ ${t("playing")}`;
         player.onended = stopAudio;
       } catch {
         audioBtn.classList.add("unavailable");
-        audioBtn.textContent = "média indisponible";
+        audioBtn.textContent = t("mediaUnavailable");
       }
       return;
     }
@@ -339,15 +380,15 @@
     if (imgBtn) {
       const id = imgBtn.dataset.image;
       const body = $("#mediaBody");
-      body.innerHTML = `<p class="muted small">Chargement…</p>`;
+      body.innerHTML = `<p class="muted small">${t("loading")}</p>`;
       $("#mediaModal").hidden = false;
       const img = new Image();
-      img.alt = "Pièce jointe";
+      img.alt = t("attachment");
       img.onload = () => { body.innerHTML = ""; body.appendChild(img); };
       img.onerror = () => {
-        body.innerHTML = `<p class="unavailable">média indisponible</p>`;
+        body.innerHTML = `<p class="unavailable">${t("mediaUnavailable")}</p>`;
         imgBtn.classList.add("unavailable");
-        imgBtn.textContent = "média indisponible";
+        imgBtn.textContent = t("mediaUnavailable");
       };
       img.src = `/api/media/${encodeURIComponent(id)}`;
       return;
@@ -370,7 +411,7 @@
       $("#deidSent").textContent = JSON.stringify(p.sent, null, 2);
       $("#deidRetained").innerHTML = (p.retained || []).map((r) => `<li>${esc(r)}</li>`).join("");
     } catch (e) {
-      $("#deidSent").textContent = `Erreur : ${e.message}`;
+      $("#deidSent").textContent = `${t("error")}: ${e.message}`;
     }
   }
   $("#deidBtn").addEventListener("click", openDeid);
@@ -381,11 +422,12 @@
     if (busy || !question.trim()) return;
     busy = true;
     $("#askInput").disabled = true;
-    $("#thread").appendChild(doctorBubble(question.trim()));
+    $("#thread").appendChild(doctorBubble(displayedQuestion(question.trim())));
+    threadMessages.push({ role: "doctor", text: question.trim() });
     scrollDown();
     const thinking = document.createElement("div");
     thinking.className = "ai";
-    thinking.innerHTML = `<div class="ai-head"><span class="dotlive"></span>Réponse structurée</div>
+    thinking.innerHTML = `<div class="ai-head"><span class="dotlive"></span>${t("structuredAnswer")}</div>
       <div class="blk"><div class="skel"></div><div class="skel short"></div></div>`;
     $("#thread").appendChild(thinking);
     scrollDown();
@@ -395,14 +437,16 @@
         body: JSON.stringify({ question: question.trim() }),
       });
       thinking.remove();
+      threadMessages.push(out.message);
       addAI(out.message);
       $("#askInput").value = "";
     } catch (e) {
       thinking.remove();
       const err = document.createElement("div");
       err.className = "bubble ai";
-      err.textContent = `Erreur : ${e.message}. Réessayez.`;
+      err.textContent = `${t("error")}: ${e.message}. ${t("retry")}`;
       $("#thread").appendChild(err);
+      threadMessages.push({ role: "error", message: e.message });
     } finally {
       busy = false;
       $("#askInput").disabled = false;
@@ -420,6 +464,26 @@
     if (b) ask(b.dataset.q);
   });
 
+  document.addEventListener("wa3y:languagechange", () => {
+    updateThemeButton();
+    document.title = `${t("clinician")} · ${$("#brandName").textContent || "Wa3y"}`;
+    if (uiData.card) renderCard(uiData.card, uiData.profile);
+    if (uiData.card) renderHealthChart(uiData.entries, uiData.treatments);
+    if (!busy) {
+      $("#thread").replaceChildren();
+      threadMessages.forEach((message) => {
+        if (message.role === "doctor") $("#thread").appendChild(doctorBubble(displayedQuestion(message.text)));
+        else if (message.role === "error") {
+          const error = document.createElement("div");
+          error.className = "bubble ai";
+          error.textContent = `${t("error")}: ${message.message}. ${t("retry")}`;
+          $("#thread").appendChild(error);
+        } else addAI(message);
+      });
+      scrollDown();
+    }
+  });
+
   /* ---------------------------------------------------------------- boot */
   (async () => {
     try {
@@ -430,10 +494,15 @@
         api("/api/treatments"),
         api("/api/profile"),
       ]);
-      renderCard(card, profile);
-      renderHealthChart(entries.entries || [], treatments.treatments || []);
-      (thread.thread || []).forEach((m) => {
-        if (m.role === "doctor") $("#thread").appendChild(doctorBubble(m.text));
+      uiData.card = card;
+      uiData.profile = profile;
+      uiData.entries = entries.entries || [];
+      uiData.treatments = treatments.treatments || [];
+      threadMessages = thread.thread || [];
+      renderCard(uiData.card, uiData.profile);
+      renderHealthChart(uiData.entries, uiData.treatments);
+      threadMessages.forEach((m) => {
+        if (m.role === "doctor") $("#thread").appendChild(doctorBubble(displayedQuestion(m.text)));
         else addAI(m);
       });
       if (!(thread.thread || []).length) {
@@ -442,11 +511,12 @@
           method: "POST",
           body: JSON.stringify({ question: "Quels sont les motifs rapportés ?" }),
         });
+        threadMessages.push(out.message);
         addAI(out.message);
       }
       scrollDown();
     } catch (e) {
-      $("#card").innerHTML = `<h2>Erreur</h2><p class="muted">${esc(e.message)}</p>`;
+      $("#card").innerHTML = `<h2>${t("error")}</h2><p class="muted">${esc(e.message)}</p>`;
     }
   })();
 })();

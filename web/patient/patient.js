@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
+  const t = (key, ...args) => window.wa3yI18n.t(key, ...args);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -33,8 +34,8 @@
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   };
 
-  const KIND = { insuline: "إنسولين", glycemie: "سكّر الدم", repas: "ماكلة", activite: "حركة",
-                 mesure: "قياس", symptome: "عرض", autre: "أخرى" };
+  const KIND = { insuline: "insulin", glycemie: "bloodSugar", repas: "meal", activite: "activity",
+                 mesure: "measurement", symptome: "symptom", autre: "other" };
   const SYMPTOM = { fatigue: "تعب", headache: "وجيعة راس", dizziness: "دوخة", nausea: "غثيان",
                     pain: "وجيعة", brain_fog: "تشويش", thirst: "عطش", blurred_vision: "شوفة مغبشة",
                     tingling_feet: "تنميل في ساقين" };
@@ -51,6 +52,28 @@
   };
   const SITE_AR = { abdomen_l: "كرش يسار", abdomen_r: "كرش يمين", thigh_l: "فخذ يسار",
                     thigh_r: "فخذ يمين", upper_arm_l: "ذراع يسار", upper_arm_r: "ذراع يمين" };
+  const REGION_KEYS = {
+    head: "regionHead", neck: "regionNeck", chest_l: "regionChestLeft", chest_r: "regionChestRight",
+    abdomen: "regionAbdomen", pelvis: "regionPelvis", arm_l: "regionArmLeft", arm_r: "regionArmRight",
+    forearm_l: "regionForearmLeft", forearm_r: "regionForearmRight", hand_l: "regionHandLeft",
+    hand_r: "regionHandRight", thigh_l: "regionThighLeft", thigh_r: "regionThighRight",
+    shin_l: "regionShinLeft", shin_r: "regionShinRight", foot_l: "regionFootLeft", foot_r: "regionFootRight",
+    back_head: "regionBackHead", back_neck: "regionBackNeck",
+    back_upper_l: "regionBackUpperLeft", back_upper_r: "regionBackUpperRight",
+    back_lower_l: "regionBackLowerLeft", back_lower_r: "regionBackLowerRight",
+    back_hip_l: "regionBackHipLeft", back_hip_r: "regionBackHipRight",
+    back_arm_l: "regionBackArmLeft", back_arm_r: "regionBackArmRight",
+    back_forearm_l: "regionBackForearmLeft", back_forearm_r: "regionBackForearmRight",
+    back_hand_l: "regionBackHandLeft", back_hand_r: "regionBackHandRight",
+    back_thigh_l: "regionBackThighLeft", back_thigh_r: "regionBackThighRight",
+    back_shin_l: "regionBackShinLeft", back_shin_r: "regionBackShinRight",
+    back_foot_l: "regionBackFootLeft", back_foot_r: "regionBackFootRight",
+  };
+  const REGION_TEXT = (id) => t(REGION_KEYS[id] || "other");
+  const SITE_KEYS = {
+    upper_arm_l: "siteArmLeft", upper_arm_r: "siteArmRight", abdomen_l: "siteAbdomenLeft",
+    abdomen_r: "siteAbdomenRight", thigh_l: "siteThighLeft", thigh_r: "siteThighRight",
+  };
 
   function detailAr(raw) {
     const s = String(raw || "");
@@ -67,12 +90,19 @@
   api("/api/brand").then((b) => {
     $("#brandName").textContent = b.name || "وعي";
     if (b.logo) { const i = $("#logo"); i.src = b.logo; i.hidden = false; }
-    document.title = `${b.name || "وعي"} · اليوم`;
+    document.title = `${b.name || "وعي"} · ${t("today")}`;
   }).catch(() => {});
-
-  $("#dateLine").textContent = new Date().toLocaleDateString("ar-TN", {
-    weekday: "long", day: "numeric", month: "long",
+  document.addEventListener("wa3y:languagechange", () => {
+    document.title = `${$("#brandName").textContent || "وعي"} · ${t("today")}`;
   });
+
+  function updateDateLine() {
+    const locale = ({ ar: "ar-TN", fr: "fr-FR", en: "en-US" })[window.wa3yI18n.language];
+    $("#dateLine").textContent = new Date().toLocaleDateString(locale, {
+      weekday: "long", day: "numeric", month: "long",
+    });
+  }
+  updateDateLine();
 
   /* ---------------------------------------------------------------- timeline */
   let timelinePhotoUrls = [];
@@ -86,6 +116,7 @@
     const note = entry && (entry.raw_text || entry.notes) ? (entry.raw_text || entry.notes) : "";
     if (!events.length && !note && !journalPhotos.length) { empty.hidden = false; return; }
     empty.hidden = true;
+    const locale = ({ ar: "ar-TN", fr: "fr-FR", en: "en-US" })[window.wa3yI18n.language];
     const timeQueues = new Map();
     reportTimes.forEach((item) => {
       const key = `${item.type}|${item.time}|${item.detail}`;
@@ -98,14 +129,14 @@
       const key = `${ev.type}|${ev.time || ""}|${ev.detail || ""}`;
       const recordedAt = timeQueues.get(key)?.shift();
       const recordedLabel = recordedAt
-        ? `<small class="recorded-time">صار ${esc(ev.time || "--:--")} · تسجّل ${esc(new Date(recordedAt).toLocaleTimeString("ar-TN", { hour: "2-digit", minute: "2-digit" }))}</small>`
+        ? `<small class="recorded-time">${esc(t("happened"))} ${esc(ev.time || "--:--")} · ${esc(t("recorded"))} ${esc(new Date(recordedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }))}</small>`
         : "";
       const detail = ev.value_g_l
         ? `${Number(ev.value_g_l).toFixed(2).replace(".", ",")} g/L`
         : esc(detailAr(ev.detail));
       li.innerHTML = `<time>${esc(ev.time || "--:--")}</time>
-        <span><span class="k">${esc(KIND[ev.type] || "أخرى")}</span>
-        <span class="d"> · ${detail}</span>${sev}${recordedLabel}</span>`;
+        <span><span class="k">${esc(t(KIND[ev.type] || "other"))}</span>
+        <span class="d"> · ${window.wa3yI18n.language === "ar" ? detail : (ev.value_g_l ? detail : esc(ev.detail || ""))}</span>${sev}${recordedLabel}</span>`;
       ul.appendChild(li);
     });
     journalPhotos.forEach((photo) => {
@@ -114,14 +145,14 @@
       timelinePhotoUrls.push(imageUrl);
       li.className = "timeline-photo";
       li.innerHTML = `<time>${esc(photo.time || "--:--")}</time>
-        <span><span class="k">تصويرة</span>${photo.note ? `<span class="d"> · ${esc(photo.note)}</span>` : ""}
-        <small class="recorded-time">تسجّلت ${esc(new Date(photo.recordedAt).toLocaleTimeString("ar-TN", { hour: "2-digit", minute: "2-digit" }))}</small>
-        <a href="${imageUrl}" target="_blank" rel="noopener"><img src="${imageUrl}" alt="تصويرة مضافة لنهارك"></a></span>`;
+        <span><span class="k">${esc(t("photo"))}</span>${photo.note ? `<span class="d"> · ${esc(photo.note)}</span>` : ""}
+        <small class="recorded-time">${esc(t("recorded"))} ${esc(new Date(photo.recordedAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }))}</small>
+        <a href="${imageUrl}" target="_blank" rel="noopener"><img src="${imageUrl}" alt="${esc(t("photo"))}"></a></span>`;
       ul.appendChild(li);
     });
     if (!events.length && note) {
       const li = document.createElement("li");
-      li.innerHTML = `<time>--:--</time><span><span class="k">ملاحظة</span>
+      li.innerHTML = `<time>--:--</time><span><span class="k">${esc(t("note"))}</span>
         <span class="d"> · ${esc(note)}</span></span>`;
       ul.appendChild(li);
     }
@@ -144,20 +175,30 @@
       const reportTimes = entry ? await getEventReportTimes(entry.date) : [];
       renderTimeline(entry, reportTimes, journalPhotos);
       if (!entries.length && !journalPhotos.length) {
-        $("#status").textContent = "ما فماش معطيات. اكتب ولا احكي، و بعدها سجّل.";
+        $("#status").textContent = t("noDataToday");
       }
     } catch (e) {
-      $("#status").textContent = `مشكل: ${e.message}`;
+      $("#status").textContent = `${t("error")}: ${e.message}`;
       $("#status").classList.add("err");
     }
   }
+  document.addEventListener("wa3y:languagechange", () => {
+    updateDateLine();
+    refresh();
+    const nextMedicalLanguage = window.wa3yI18n.language === "ar" ? "ar" : window.wa3yI18n.language;
+    if (medicalLanguage !== nextMedicalLanguage) {
+      medicalLanguage = nextMedicalLanguage;
+      localStorage.setItem("wa3y_med_lang", medicalLanguage);
+      applyMedicalLanguage();
+    }
+  });
 
   /* ---------------------------------------------------------------- mic */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, recording = false;
 
   if (!SR) {
-    $("#micHint").textContent = "الميكرو ما يخدمش في هذا المتصفح. اكتب تحت، عادي.";
+    $("#micHint").textContent = t("micUnsupported");
   }
 
   $("#micBtn").addEventListener("click", () => {
@@ -168,28 +209,28 @@
     rec.interimResults = true;
     rec.continuous = false;
     const base = $("#note").value;
-    rec.onstart = () => { recording = true; $("#micBtn").classList.add("rec"); $("#micHint").textContent = "راني نسمع…"; };
+    rec.onstart = () => { recording = true; $("#micBtn").classList.add("rec"); $("#micHint").textContent = t("micListening"); };
     rec.onresult = (ev) => {
       let text = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) text += ev.results[i][0].transcript;
       $("#note").value = (base ? base + " " : "") + text;
     };
-    rec.onerror = () => { $("#micHint").textContent = "ما سمعتش مزيان. عاود ولا اكتب."; };
+    rec.onerror = () => { $("#micHint").textContent = t("micNotHeard"); };
     rec.onend = () => {
       recording = false;
       $("#micBtn").classList.remove("rec");
-      $("#micHint").textContent = "ولا اكتب تحت، كيما تحب";
+      $("#micHint").textContent = t("typeInstead");
     };
-    try { rec.start(); } catch { $("#micHint").textContent = "عاود اضغط على الميكرو."; }
+    try { rec.start(); } catch { $("#micHint").textContent = t("micRetry"); }
   });
 
   /* ---------------------------------------------------------------- save day */
   async function saveDay() {
     const text = $("#note").value.trim();
-    if (!text) { $("#status").textContent = "اكتب شي حاجة قبل ما تسجّل."; return; }
+    if (!text) { $("#status").textContent = t("writeBeforeSave"); return; }
     const btn = $("#sendBtn");
     btn.disabled = true;
-    $("#status").textContent = "راني نسجّل…";
+    $("#status").textContent = t("saving");
     $("#status").classList.remove("err");
     try {
       const out = await api("/api/entries", {
@@ -198,14 +239,14 @@
       });
       $("#note").value = "";
       if (out.red_flags && out.red_flags.length) {
-        $("#status").textContent = "⚠️ ذكرت حاجة لازم الطبيب يشوفها. كان تحس بخطر، اتصل بالإسعاف.";
+        $("#status").textContent = t("urgent");
         $("#status").classList.add("err");
       } else {
-        $("#status").textContent = "تسجّل ✓";
+        $("#status").textContent = t("saved");
       }
       await refresh();
     } catch (e) {
-      $("#status").textContent = `ما نجحش: ${e.message}`;
+      $("#status").textContent = `${t("failed")}: ${e.message}`;
       $("#status").classList.add("err");
     } finally {
       btn.disabled = false;
@@ -251,41 +292,40 @@
         reportTimeSaved = false;
       }
       closeSheet();
-      $("#status").textContent = reportTimeSaved
-        ? "تزادت ✓" : "تسجّلت المعلومة، أما وقت التدوين ما تخزّنش في المتصفح.";
+      $("#status").textContent = reportTimeSaved ? t("added") : t("localTimeUnavailable");
       await refresh();
     } catch (error) {
-      $("#status").textContent = `ما نجحش التسجيل: ${error.message}`;
+      $("#status").textContent = `${t("failed")}: ${error.message}`;
       $("#status").classList.add("err");
     }
   }
 
-  const ICONS = { 1: "🙂", 2: "😐", 3: "😣", 4: "😖", 5: "😫" };
+  const PAIN_LEVELS = [
+    { severity: 2, icon: "🙂", label: "painMild" },
+    { severity: 6, icon: "😣", label: "painModerate" },
+    { severity: 10, icon: "😫", label: "painSevere" },
+  ];
 
   function injectionMapSVG(counts) {
     const points = [
-      { id: "upper_arm_l", label: "ذراع يسار", x: 174, y: 112 },
-      { id: "upper_arm_r", label: "ذراع يمين", x: 66, y: 112 },
-      { id: "abdomen_l", label: "كرش يسار", x: 132, y: 152 },
-      { id: "abdomen_r", label: "كرش يمين", x: 108, y: 152 },
-      { id: "thigh_l", label: "فخذ يسار", x: 133, y: 238 },
-      { id: "thigh_r", label: "فخذ يمين", x: 107, y: 238 },
+      { id: "upper_arm_l", x: 148, y: 106 },
+      { id: "upper_arm_r", x: 52, y: 106 },
+      { id: "abdomen_l", x: 112, y: 151 },
+      { id: "abdomen_r", x: 88, y: 151 },
+      { id: "thigh_l", x: 114, y: 240 },
+      { id: "thigh_r", x: 86, y: 240 },
     ];
-    const markers = points.map((point) => `<g class="injection-point${counts[point.id] ? " has-count" : ""}"
-      data-injection-site="${point.id}" data-site-label="${point.label}" role="button" tabindex="0"
-      aria-label="${point.label}: ${counts[point.id] || 0}">
+    const markers = points.map((point) => {
+      const label = t(SITE_KEYS[point.id]);
+      return `<g class="injection-point${counts[point.id] ? " has-count" : ""}"
+      data-injection-site="${point.id}" data-site-label="${label}" role="button" tabindex="0"
+      aria-label="${label}: ${counts[point.id] || 0}">
       <circle class="point-hit" cx="${point.x}" cy="${point.y}" r="16"></circle>
       <circle class="point-core" cx="${point.x}" cy="${point.y}" r="9"></circle>
       <text class="point-count" x="${point.x}" y="${point.y + 3}">${counts[point.id] || "+"}</text>
-      </g>`).join("");
-    return `<svg class="injection-map" viewBox="0 0 240 300" role="group" aria-label="خريطة الجسم: اختار موضع الحقن">
-      <circle class="body-head" cx="120" cy="31" r="20"></circle>
-      <path class="body-shape" d="M94 61 Q120 52 146 61 L158 76 L176 128 L161 137 L150 105 L151 166
-        L143 188 L151 278 L130 280 L120 210 L110 280 L89 278 L97 188 L89 166 L90 105 L79 137
-        L64 128 L82 76 Z"></path>
-      <line class="body-center" x1="120" y1="68" x2="120" y2="177"></line>
-      ${markers}
-    </svg>`;
+      </g>`;
+    }).join("");
+    return bodyMapSVG("front", counts, markers, "injection-map");
   }
 
   function wireInjectionMap(counts) {
@@ -324,61 +364,160 @@
     update();
   }
 
-  /* ---------------------------------------------------------------- body map (18 zones) */
-  const BODY = [
-    { id: "head", ar: "راس", tag: "ellipse", cx: 100, cy: 34, rx: 21, ry: 25 },
-    { id: "neck", ar: "رقبة", tag: "rect", x: 90, y: 57, w: 20, h: 13, rx: 4 },
-    { id: "chest_l", ar: "صدر يسار", tag: "rect", x: 102, y: 73, w: 31, h: 52, rx: 6 },
-    { id: "chest_r", ar: "صدر يمين", tag: "rect", x: 67, y: 73, w: 31, h: 52, rx: 6 },
-    { id: "abdomen", ar: "كرش", tag: "rect", x: 69, y: 127, w: 62, h: 46, rx: 8 },
-    { id: "pelvis", ar: "حوض", tag: "rect", x: 73, y: 175, w: 54, h: 28, rx: 8 },
-    { id: "arm_l", ar: "ذراع يسار", tag: "rect", x: 137, y: 74, w: 20, h: 58, rx: 9 },
-    { id: "arm_r", ar: "ذراع يمين", tag: "rect", x: 43, y: 74, w: 20, h: 58, rx: 9 },
-    { id: "forearm_l", ar: "ساعد يسار", tag: "rect", x: 141, y: 134, w: 17, h: 54, rx: 8 },
-    { id: "forearm_r", ar: "ساعد يمين", tag: "rect", x: 42, y: 134, w: 17, h: 54, rx: 8 },
-    { id: "hand_l", ar: "يد يسار", tag: "ellipse", cx: 149, cy: 200, rx: 10, ry: 14 },
-    { id: "hand_r", ar: "يد يمين", tag: "ellipse", cx: 51, cy: 200, rx: 10, ry: 14 },
-    { id: "thigh_l", ar: "فخذ يسار", tag: "rect", x: 103, y: 205, w: 23, h: 62, rx: 9 },
-    { id: "thigh_r", ar: "فخذ يمين", tag: "rect", x: 74, y: 205, w: 23, h: 62, rx: 9 },
-    { id: "shin_l", ar: "ساق يسار", tag: "rect", x: 105, y: 269, w: 20, h: 66, rx: 8 },
-    { id: "shin_r", ar: "ساق يمين", tag: "rect", x: 75, y: 269, w: 20, h: 66, rx: 8 },
-    { id: "foot_l", ar: "رجل يسار", tag: "ellipse", cx: 115, cy: 345, rx: 13, ry: 9 },
-    { id: "foot_r", ar: "رجل يمين", tag: "ellipse", cx: 85, cy: 345, rx: 13, ry: 9 },
+  /* ---------------------------------------------------------------- front/back body maps */
+  const BODY_FRONT = [
+    { id: "head", ar: "راس", tag: "ellipse", cx: 100, cy: 34, rx: 20, ry: 24 },
+    { id: "neck", d: "M88 57 Q100 62 112 57 L115 74 Q100 79 85 74 Z", x: 100, y: 66 },
+    { id: "chest_l", d: "M101 75 Q119 69 137 79 L129 128 Q115 134 101 127 Z", x: 116, y: 101 },
+    { id: "chest_r", d: "M99 75 Q81 69 63 79 L71 128 Q85 134 99 127 Z", x: 84, y: 101 },
+    { id: "abdomen", d: "M72 128 Q100 136 128 128 L130 174 Q100 183 70 174 Z", x: 100, y: 151 },
+    { id: "pelvis", d: "M71 174 Q100 184 129 174 L125 207 Q100 215 75 207 Z", x: 100, y: 193 },
+    { id: "arm_l", d: "M137 77 Q145 74 150 84 L164 127 Q162 136 153 137 L135 102 Z", x: 148, y: 106 },
+    { id: "arm_r", d: "M63 77 Q55 74 50 84 L36 127 Q38 136 47 137 L65 102 Z", x: 52, y: 106 },
+    { id: "forearm_l", d: "M153 137 Q162 135 165 143 L174 185 Q172 194 163 195 L151 158 Z", x: 162, y: 164 },
+    { id: "forearm_r", d: "M47 137 Q38 135 35 143 L26 185 Q28 194 37 195 L49 158 Z", x: 38, y: 164 },
+    { id: "hand_l", d: "M163 194 Q172 190 178 198 L181 210 Q177 220 167 215 L159 205 Z", x: 171, y: 205 },
+    { id: "hand_r", d: "M37 194 Q28 190 22 198 L19 210 Q23 220 33 215 L41 205 Z", x: 29, y: 205 },
+    { id: "thigh_l", d: "M101 208 Q113 211 125 206 L123 270 Q118 280 105 273 Z", x: 114, y: 240 },
+    { id: "thigh_r", d: "M99 208 Q87 211 75 206 L77 270 Q82 280 95 273 Z", x: 86, y: 240 },
+    { id: "shin_l", d: "M105 274 Q114 279 123 270 L120 339 Q116 347 107 342 Z", x: 115, y: 308 },
+    { id: "shin_r", d: "M95 274 Q86 279 77 270 L80 339 Q84 347 93 342 Z", x: 85, y: 308 },
+    { id: "foot_l", d: "M107 340 Q115 345 120 337 Q131 342 133 352 Q130 358 105 356 Z", x: 119, y: 349 },
+    { id: "foot_r", d: "M93 340 Q85 345 80 337 Q69 342 67 352 Q70 358 95 356 Z", x: 81, y: 349 },
   ];
 
-  function bodyMapSVG() {
-    const shapes = BODY.map((r) => {
-      const { id, ar, tag, ...geo } = r;
-      const attrs = Object.entries(geo).map(([k, v]) => `${k}="${v}"`).join(" ");
-      return `<${tag} ${attrs} data-region="${id}" role="button" aria-label="${ar}" tabindex="0"></${tag}>`;
+  const BODY_BACK = [
+    { id: "back_head", tag: "ellipse", cx: 100, cy: 34, rx: 20, ry: 24, x: 100, y: 34 },
+    { id: "back_neck", d: "M88 57 Q100 62 112 57 L115 74 Q100 79 85 74 Z", x: 100, y: 66 },
+    { id: "back_upper_l", d: "M101 75 Q119 69 137 79 L129 128 Q115 134 101 127 Z", x: 116, y: 101 },
+    { id: "back_upper_r", d: "M99 75 Q81 69 63 79 L71 128 Q85 134 99 127 Z", x: 84, y: 101 },
+    { id: "back_lower_l", d: "M101 128 Q115 134 129 128 L130 174 Q115 180 101 174 Z", x: 116, y: 151 },
+    { id: "back_lower_r", d: "M99 128 Q85 134 71 128 L70 174 Q85 180 99 174 Z", x: 84, y: 151 },
+    { id: "back_hip_l", d: "M101 174 Q115 180 129 174 L125 207 Q113 212 101 207 Z", x: 114, y: 193 },
+    { id: "back_hip_r", d: "M99 174 Q85 180 71 174 L75 207 Q87 212 99 207 Z", x: 86, y: 193 },
+    { id: "back_arm_l", d: "M137 77 Q145 74 150 84 L164 127 Q162 136 153 137 L135 102 Z", x: 148, y: 106 },
+    { id: "back_arm_r", d: "M63 77 Q55 74 50 84 L36 127 Q38 136 47 137 L65 102 Z", x: 52, y: 106 },
+    { id: "back_forearm_l", d: "M153 137 Q162 135 165 143 L174 185 Q172 194 163 195 L151 158 Z", x: 162, y: 164 },
+    { id: "back_forearm_r", d: "M47 137 Q38 135 35 143 L26 185 Q28 194 37 195 L49 158 Z", x: 38, y: 164 },
+    { id: "back_hand_l", d: "M163 194 Q172 190 178 198 L181 210 Q177 220 167 215 L159 205 Z", x: 171, y: 205 },
+    { id: "back_hand_r", d: "M37 194 Q28 190 22 198 L19 210 Q23 220 33 215 L41 205 Z", x: 29, y: 205 },
+    { id: "back_thigh_l", d: "M101 208 Q113 211 125 206 L123 270 Q118 280 105 273 Z", x: 114, y: 240 },
+    { id: "back_thigh_r", d: "M99 208 Q87 211 75 206 L77 270 Q82 280 95 273 Z", x: 86, y: 240 },
+    { id: "back_shin_l", d: "M105 274 Q114 279 123 270 L120 339 Q116 347 107 342 Z", x: 115, y: 308 },
+    { id: "back_shin_r", d: "M95 274 Q86 279 77 270 L80 339 Q84 347 93 342 Z", x: 85, y: 308 },
+    { id: "back_foot_l", d: "M107 340 Q115 345 120 337 Q131 342 133 352 Q130 358 105 356 Z", x: 119, y: 349 },
+    { id: "back_foot_r", d: "M93 340 Q85 345 80 337 Q69 342 67 352 Q70 358 95 356 Z", x: 81, y: 349 },
+  ];
+
+  function bodyMapSVG(view = "front", injectionCounts = null, injectionMarkers = "", extraClass = "") {
+    const regions = view === "back" ? BODY_BACK : BODY_FRONT;
+    const shapes = regions.map((region) => {
+      const { id, tag = "path", d, x, y, ...geo } = region;
+      const shape = tag === "ellipse"
+        ? `<ellipse ${Object.entries(geo).map(([key, value]) => `${key}="${value}"`).join(" ")}`
+        : `<path d="${d}"`;
+      const interaction = injectionCounts
+        ? `class="body-region" aria-hidden="true"`
+        : `data-region="${id}" data-view="${view}" data-center-x="${x ?? 100}" data-center-y="${y ?? 34}" role="button" aria-label="${REGION_TEXT(id)}" tabindex="0"`;
+      return `${shape} ${interaction}></${tag}>`;
     }).join("");
-    return `<svg class="body" viewBox="0 0 200 380" role="group" aria-label="خريطة الجسم">${shapes}</svg>`;
+    const silhouette = view === "back"
+      ? `<g class="body-base" aria-hidden="true">
+          <ellipse cx="100" cy="34" rx="20" ry="24"/>
+          <path d="M88 57 Q100 62 112 57 L115 74 Q132 68 141 78 L151 128 L137 134 L130 117 L130 174 Q130 190 124 207 L76 207 Q70 190 70 174 L70 117 L63 134 L49 128 L59 78 Q68 68 85 74 Z"/>
+          <path d="M59 79 Q52 73 47 84 L34 128 Q32 137 41 140 L51 137 L66 101 Z M141 79 Q148 73 153 84 L166 128 Q168 137 159 140 L149 137 L134 101 Z"/>
+          <path d="M41 137 Q32 135 29 144 L21 185 Q20 195 30 198 L39 197 L50 157 Z M159 137 Q168 135 171 144 L179 185 Q180 195 170 198 L161 197 L150 157 Z"/>
+          <path d="M30 195 Q22 191 17 200 L16 211 Q20 220 32 216 L41 206 Z M170 195 Q178 191 183 200 L184 211 Q180 220 168 216 L159 206 Z"/>
+          <path d="M76 204 Q87 211 99 207 L96 277 L76 277 Z M101 207 Q113 211 124 204 L124 277 L104 277 Z"/>
+          <path d="M76 274 L96 274 L93 343 L80 343 Z M104 274 L124 274 L120 343 L107 343 Z"/>
+          <path d="M80 340 Q87 345 94 339 Q101 343 100 354 Q94 359 68 356 Q67 346 80 340 Z M107 339 Q114 345 120 340 Q133 346 132 356 Q106 359 100 354 Q99 343 107 339 Z"/>
+          <path class="back-detail" d="M100 75 L100 205
+            M96 93 Q87 82 78 91 L83 119 Q91 126 98 119
+            M104 93 Q113 82 122 91 L117 119 Q109 126 102 119
+            M98 125 Q100 130 102 125 M98 138 Q100 143 102 138 M98 151 Q100 156 102 151 M98 164 Q100 169 102 164 M98 177 Q100 182 102 177 M98 190 Q100 195 102 190
+            M77 181 Q88 195 99 199 M123 181 Q112 195 101 199"/>
+        </g>`
+      : `<g class="body-base" aria-hidden="true">
+          <ellipse cx="100" cy="34" rx="20" ry="24"/>
+          <path d="M88 57 Q100 62 112 57 L115 74 Q132 68 141 78 L151 128 L137 134 L130 117 L130 174 Q130 190 124 207 L76 207 Q70 190 70 174 L70 117 L63 134 L49 128 L59 78 Q68 68 85 74 Z"/>
+          <path d="M59 79 Q52 73 47 84 L34 128 Q32 137 41 140 L51 137 L66 101 Z M141 79 Q148 73 153 84 L166 128 Q168 137 159 140 L149 137 L134 101 Z"/>
+          <path d="M41 137 Q32 135 29 144 L21 185 Q20 195 30 198 L39 197 L50 157 Z M159 137 Q168 135 171 144 L179 185 Q180 195 170 198 L161 197 L150 157 Z"/>
+          <path d="M30 195 Q22 191 17 200 L16 211 Q20 220 32 216 L41 206 Z M170 195 Q178 191 183 200 L184 211 Q180 220 168 216 L159 206 Z"/>
+          <path d="M76 204 Q87 211 99 207 L96 277 L76 277 Z M101 207 Q113 211 124 204 L124 277 L104 277 Z"/>
+          <path d="M76 274 L96 274 L93 343 L80 343 Z M104 274 L124 274 L120 343 L107 343 Z"/>
+          <path d="M80 340 Q87 345 94 339 Q101 343 100 354 Q94 359 68 356 Q67 346 80 340 Z M107 339 Q114 345 120 340 Q133 346 132 356 Q106 359 100 354 Q99 343 107 339 Z"/>
+        </g>`;
+    const mapClass = `body${injectionCounts ? " injection-map" : ""}${extraClass ? ` ${extraClass}` : ""}`;
+    return `<svg class="${mapClass}" viewBox="0 0 200 380" role="group" aria-label="${t(view === "back" ? "bodyBack" : "bodyFront")}">${silhouette}<g class="body-regions">${shapes}</g>${injectionMarkers}<g class="pain-markers" aria-live="polite"></g></svg>`;
   }
 
-  function wireBodyMap(picked) {
-    const svg = body.querySelector(".body");
-    if (!svg) return;
+  function wireBodyMap(picked, getSeverity) {
+    const canvas = body.querySelector("#painMapCanvas");
+    let view = "front";
     const paint = () => {
-      $("#picked").textContent = [...picked]
-        .map((id) => (BODY.find((b) => b.id === id) || {}).ar)
-        .filter(Boolean)
-        .join(" · ");
+      const svg = canvas.querySelector(".body");
+      if (!svg) return;
+      const severity = getSeverity();
+      const color = painColor(severity);
+      svg.querySelectorAll("[data-region]").forEach((el) => {
+        const selected = picked.some((point) => point.view === view && point.id === el.dataset.region);
+        el.classList.toggle("on", selected);
+        if (selected) el.style.setProperty("--pain-color", color);
+        else el.style.removeProperty("--pain-color");
+      });
+      const markers = svg.querySelector(".pain-markers");
+      markers.replaceChildren(...picked.filter((point) => point.view === view).map((point) => {
+        const marker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        marker.setAttribute("class", "pain-marker");
+        marker.setAttribute("cx", point.x.toFixed(1));
+        marker.setAttribute("cy", point.y.toFixed(1));
+        marker.setAttribute("r", "5");
+        marker.setAttribute("fill", color);
+        marker.setAttribute("aria-label", `${REGION_TEXT(point.id)} · ${severity}/10`);
+        return marker;
+      }));
+      const labels = [...new Set(picked.map((point) => point.id))].map(REGION_TEXT).filter(Boolean);
+      $("#picked").textContent = labels.join(" · ");
     };
-    const toggle = (el) => {
-      const id = el.dataset.region;
-      if (picked.has(id)) { picked.delete(id); el.classList.remove("on"); }
-      else { picked.add(id); el.classList.add("on"); }
+    const toggle = (el, clientX, clientY) => {
+      const svg = canvas.querySelector(".body");
+      const rect = svg.getBoundingClientRect();
+      const x = clientX === undefined ? Number(el.dataset.centerX) : (clientX - rect.left) * 200 / rect.width;
+      const y = clientY === undefined ? Number(el.dataset.centerY) : (clientY - rect.top) * 380 / rect.height;
+      const existing = picked.findIndex((point) => point.view === view && point.id === el.dataset.region
+        && Math.hypot(point.x - x, point.y - y) < 8);
+      if (existing >= 0) picked.splice(existing, 1);
+      else picked.push({ id: el.dataset.region, view, x, y });
       paint();
     };
-    svg.addEventListener("click", (ev) => {
+    canvas.addEventListener("click", (ev) => {
+      const viewButton = ev.target.closest("[data-body-view]");
+      if (viewButton) {
+        view = viewButton.dataset.bodyView;
+        canvas.querySelector("#bodyViewLabel").textContent = t(view === "back" ? "bodyBack" : "bodyFront");
+        canvas.querySelectorAll("[data-body-view]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.bodyView === view));
+        });
+        canvas.querySelector("#bodyMapArt").innerHTML = bodyMapSVG(view);
+        paint();
+        return;
+      }
       const el = ev.target.closest("[data-region]");
-      if (el) toggle(el);
+      if (el) toggle(el, ev.clientX, ev.clientY);
     });
-    svg.addEventListener("keydown", (ev) => {
+    canvas.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter" && ev.key !== " ") return;
       const el = ev.target.closest("[data-region]");
       if (el) { ev.preventDefault(); toggle(el); }
     });
+    paint();
+    return { refresh: paint };
+  }
+
+  function painColor(severity) {
+    if (severity >= 10) return "#B3261E";
+    if (severity >= 6) return "#E36B64";
+    return "#F5B7B2";
   }
 
   $("#grid").addEventListener("click", (e) => {
@@ -387,46 +526,58 @@
     const type = b.dataset.type;
 
     if (type === "symptome") {
-      openSheet("وجيعة / عرض", `
-        <span class="label">شحال قوية؟</span>
-        <div class="faces" id="faces">
-          ${[1, 2, 3, 4, 5].map((n) => `<button data-sev="${n * 2}" aria-label="${n}">${ICONS[n]}</button>`).join("")}
+      openSheet(t("symptomTitle"), `
+        <span class="label">${t("severityLabel")}</span>
+        <div class="faces pain-levels" id="faces" role="group" aria-label="${t("severityLabel")}">
+          ${PAIN_LEVELS.map((level) => `<button type="button" data-sev="${level.severity}" aria-label="${t(level.label)}" aria-pressed="false"><span aria-hidden="true">${level.icon}</span><small>${t(level.label)}</small></button>`).join("")}
         </div>
-        <span class="label">شنية؟ (اختياري)</span>
-        <input type="text" id="detail" placeholder="مثال: راسي، دوخة…">
-        <label class="label" for="occurredTime">وقتاش صارت؟</label>
+        <span class="label">${t("symptomDetail")}</span>
+        <input type="text" id="detail" placeholder="${t("symptomExample")}">
+        <label class="label" for="occurredTime">${t("occurredTime")}</label>
         <input type="time" id="occurredTime" value="${nowHM()}">
-        <details class="where">
-          <summary>وين بالضبط؟ (اختياري)</summary>
-          ${bodyMapSVG()}
-          <p class="picked" id="picked"></p>
-        </details>
-        <div class="row"><button class="primary" id="ok">زيد</button><button class="ghost" data-close>غلق</button></div>`,
+        <section id="painMapCanvas" class="where" aria-label="${t("bodyLocation")}">
+          <div class="body-map-heading"><span class="label">${t("bodyLocation")}</span><span id="bodyViewLabel" class="body-view-label">${t("bodyFront")}</span></div>
+          <p class="body-map-hint">${t("painMapHint")}</p>
+          <div class="body-view-switch" role="group" aria-label="${t("bodyMap")}">
+            <button type="button" data-body-view="front" aria-pressed="true">${t("bodyFront")}</button>
+            <button type="button" data-body-view="back" aria-pressed="false">${t("bodyBack")}</button>
+          </div>
+          <div id="bodyMapArt">${bodyMapSVG()}</div>
+          <div class="pain-legend"><span>${t("painMild")}</span><i aria-hidden="true"></i><span>${t("painSevere")}</span></div>
+          <p class="picked" id="picked" aria-live="polite"></p>
+        </section>
+        <div class="row"><button class="primary" id="ok">${t("add")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
-          let sev = 6;
-          const picked = new Set();
-          wireBodyMap(picked);
+          let sev = PAIN_LEVELS[0].severity;
+          const picked = [];
+          const painMap = wireBodyMap(picked, () => sev);
           $("#faces").addEventListener("click", (ev) => {
             const f = ev.target.closest("[data-sev]");
             if (!f) return;
             sev = Number(f.dataset.sev);
-            [...$("#faces").children].forEach((c) => c.classList.toggle("on", c === f));
+            [...$("#faces").children].forEach((c) => {
+              const selected = c === f;
+              c.classList.toggle("on", selected);
+              c.setAttribute("aria-pressed", String(selected));
+            });
+            painMap.refresh();
           });
-          $("#faces").children[2].classList.add("on");
+          $("#faces").children[0].classList.add("on");
+          $("#faces").children[0].setAttribute("aria-pressed", "true");
           $("#ok").addEventListener("click", () => {
             const detail = $("#detail").value.trim() || "عرض";
             postEvent({ time: $("#occurredTime").value || nowHM(), type: "symptome", detail, severity: sev,
-                        regions: [...picked] });
+                        regions: [...new Set(picked.map((point) => point.id))] });
           });
         });
       return;
     }
 
     if (type === "glycemie") {
-      openSheet("سكّر الدم", `
-        <span class="label">القراية (g/L)</span>
+      openSheet(t("bloodSugar"), `
+        <span class="label">${t("glucoseField")}</span>
         <input type="number" id="val" step="0.01" min="0.2" max="6" placeholder="1,20">
-        <div class="row"><button class="primary" id="ok">زيد</button><button class="ghost" data-close>غلق</button></div>`,
+        <div class="row"><button class="primary" id="ok">${t("add")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
           $("#ok").addEventListener("click", () => {
             const v = parseFloat($("#val").value.replace(",", "."));
@@ -438,16 +589,16 @@
     }
 
     if (type === "mesure") {
-      openSheet("تصويرة نهارك", `
-        <p class="map-hint">اختار تصويرة من تليفونك. تبقى في الجهاز هذا وما تتبعثش للتطبيق.</p>
-        <label class="label" for="journalPhoto">اختار تصويرة (حتى 8 ميغا)</label>
+      openSheet(t("photoTitle"), `
+        <p class="map-hint">${t("photoPrivacy")}</p>
+        <label class="label" for="journalPhoto">${t("choosePhotoLimit")}</label>
         <input type="file" id="journalPhoto" accept="image/*">
-        <img id="journalPhotoPreview" class="photo-preview" alt="معاينة التصويرة" hidden>
-        <label class="label" for="photoNote">شنوة تحب تذكر؟ (اختياري)</label>
-        <input type="text" id="photoNote" maxlength="160" placeholder="مثال: نتيجة تحليل">
-        <label class="label" for="photoTime">وقتاش صارت؟</label>
+        <img id="journalPhotoPreview" class="photo-preview" alt="${t("photoPreview")}" hidden>
+        <label class="label" for="photoNote">${t("photoQuestion")}</label>
+        <input type="text" id="photoNote" maxlength="160" placeholder="${t("photoExample")}">
+        <label class="label" for="photoTime">${t("occurredTime")}</label>
         <input type="time" id="photoTime" value="${nowHM()}">
-        <div class="row"><button class="primary" id="saveJournalPhoto">سجّل التصويرة</button><button class="ghost" data-close>غلق</button></div>`,
+        <div class="row"><button class="primary" id="saveJournalPhoto">${t("saveDay")} · ${t("photo")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
           $("#journalPhoto").addEventListener("change", () => {
             const file = $("#journalPhoto").files[0];
@@ -457,7 +608,7 @@
             preview.hidden = true;
             if (!file) return;
             if (!file.type.startsWith("image/") || file.size > PHOTO_MAX) {
-              $("#status").textContent = "اختار تصويرة صحيحة ما تفوتش 8 ميغا.";
+              $("#status").textContent = t("chooseImage");
               $("#status").classList.add("err");
               $("#journalPhoto").value = "";
               return;
@@ -471,13 +622,13 @@
             let image;
             try { image = photoFrom($("#journalPhoto")); }
             catch {
-              $("#status").textContent = "اختار تصويرة صحيحة ما تفوتش 8 ميغا.";
+              $("#status").textContent = t("chooseImage");
               $("#status").classList.add("err");
               return;
             }
             if (!image) {
               $("#journalPhoto").focus();
-              $("#status").textContent = "اختار تصويرة قبل ما تسجّل.";
+              $("#status").textContent = t("choosePhotoBefore");
               return;
             }
             button.disabled = true;
@@ -490,11 +641,11 @@
               }));
               closeSheet();
               $("#status").classList.remove("err");
-              $("#status").textContent = "تسجّلت التصويرة في الجهاز ✓";
+              $("#status").textContent = t("photoStored");
               await refresh();
             } catch (error) {
               button.disabled = false;
-              $("#status").textContent = `ما نجّمش نسجّل التصويرة: ${error.message}`;
+              $("#status").textContent = `${t("imageSaveError")}: ${error.message}`;
               $("#status").classList.add("err");
             }
           });
@@ -503,26 +654,29 @@
     }
 
     if (type === "insuline") {
-      const sites = [["upper_arm_l", "ذراع يسار"], ["upper_arm_r", "ذراع يمين"],
-        ["abdomen_l", "كرش يسار"], ["abdomen_r", "كرش يمين"],
-        ["thigh_l", "فخذ يسار"], ["thigh_r", "فخذ يمين"]];
-      openSheet("إنسولين", `
-        <p class="map-hint">اختار كل بلاصة صار فيها حقن اليوم. كل ضغطة تزيد حقنة؛ تنجم تصلّح العدد قبل التسجيل.</p>
+      const sites = [["upper_arm_l", "siteArmLeft"], ["upper_arm_r", "siteArmRight"],
+        ["abdomen_l", "siteAbdomenLeft"], ["abdomen_r", "siteAbdomenRight"],
+        ["thigh_l", "siteThighLeft"], ["thigh_r", "siteThighRight"]];
+      openSheet(t("insulin"), `
+        <p class="map-hint">${t("insulinInstructions")}</p>
         <div class="injection-layout" id="injectionSites">
           ${injectionMapSVG({})}
-          <div class="site-count-list">${sites.map(([id, label]) => `<div class="site-count-row">
+          <div class="site-count-list">${sites.map(([id, labelKey]) => {
+            const label = t(labelKey);
+            return `<div class="site-count-row">
             <span>${label}</span>
-            <button type="button" data-site-action="${id}" data-delta="-1" aria-label="نقص حقنة من ${label}">−</button>
+            <button type="button" data-site-action="${id}" data-delta="-1" aria-label="${t("decreaseInjection", label)}">−</button>
             <b data-site-count="${id}">0</b>
-            <button type="button" data-site-action="${id}" data-delta="1" aria-label="زيد حقنة في ${label}">＋</button>
-          </div>`).join("")}</div>
+            <button type="button" data-site-action="${id}" data-delta="1" aria-label="${t("increaseInjection", label)}">＋</button>
+          </div>`;
+          }).join("")}</div>
         </div>
-        <div class="injection-summary">عدد الحقن: <strong id="injectionTotal">0</strong></div>
-        <label class="label" for="injectionDate">نهار الحقن</label>
+        <div class="injection-summary">${t("injectionCount")} <strong id="injectionTotal">0</strong></div>
+        <label class="label" for="injectionDate">${t("injectionDay")}</label>
         <input type="date" id="injectionDate" value="${todayISO()}">
-        <label class="label" for="injectionTime">وقت الحقن</label>
+        <label class="label" for="injectionTime">${t("injectionTime")}</label>
         <input type="time" id="injectionTime" value="${nowHM()}">
-        <div class="row"><button class="primary" id="saveInjections" disabled>سجّل الحقن</button><button class="ghost" data-close>غلق</button></div>`,
+        <div class="row"><button class="primary" id="saveInjections" disabled>${t("saveInjections")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
           const counts = {};
           wireInjectionMap(counts);
@@ -552,10 +706,10 @@
               closeSheet();
               $("#status").classList.remove("err");
               $("#status").textContent = reportTimesSaved
-                ? `تسجّلوا ${saved} حقنات ✓` : `تسجّلوا ${saved} حقنات؛ وقت التدوين ما تخزّنش.`;
+                ? t("injectionsSaved", saved) : t("injectionsPartial", saved);
               await refresh();
             } catch (error) {
-              $("#status").textContent = `تسجّلوا ${saved} من ${selected.length}. الباقي ما تسجّلش: ${error.message}`;
+              $("#status").textContent = t("partialFailure", saved, selected.length, error.message);
               $("#status").classList.add("err");
               if (!saved) saveButton.disabled = false;
               await refresh();
@@ -566,15 +720,15 @@
     }
 
     if (type === "repas") {
-      openSheet("ماكلة", `
-        <span class="label">شنية كليت؟</span>
-        <input type="text" id="meal" placeholder="مثال: كسكسي، سلاطة">
-        <span class="label">وقتاش؟</span>
+      openSheet(t("meal"), `
+        <span class="label">${t("whatDidYouEat")}</span>
+        <input type="text" id="meal" placeholder="${t("mealExample")}">
+        <span class="label">${t("mealWhen")}</span>
         <div class="faces" id="mealType">
-          <button data-t="petit_dejeuner">فطور</button><button data-t="dejeuner">غدا</button>
-          <button data-t="diner">عشا</button><button data-t="collation">سناك</button>
+          <button data-t="petit_dejeuner">${t("breakfast")}</button><button data-t="dejeuner">${t("lunch")}</button>
+          <button data-t="diner">${t("dinner")}</button><button data-t="collation">${t("snack")}</button>
         </div>
-        <div class="row"><button class="primary" id="ok">زيد</button><button class="ghost" data-close>غلق</button></div>`,
+        <div class="row"><button class="primary" id="ok">${t("add")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
           let t = "dejeuner";
           $("#mealType").addEventListener("click", (ev) => {
@@ -593,10 +747,10 @@
       return;
     }
 
-    openSheet(b.dataset.label || "أخرى", `
-      <span class="label">شنية صار؟</span>
-      <input type="text" id="free" placeholder="اكتب بالدارجة…">
-      <div class="row"><button class="primary" id="ok">زيد</button><button class="ghost" data-close>غلق</button></div>`,
+    openSheet(t("other"), `
+      <span class="label">${t("otherEvent")}</span>
+      <input type="text" id="free" placeholder="${t("derjaPlaceholder")}">
+      <div class="row"><button class="primary" id="ok">${t("add")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
       () => {
         $("#ok").addEventListener("click", () => {
           const d = $("#free").value.trim();
@@ -932,8 +1086,7 @@
     const dark = document.documentElement.dataset.theme === "dark";
     themeToggle.textContent = dark ? "☀" : "☾";
     themeToggle.setAttribute("aria-pressed", String(dark));
-    const key = dark ? "darkOff" : "darkOn";
-    const label = MEDICAL_TEXT[medicalLanguage][key];
+    const label = t(dark ? "darkOff" : "darkOn");
     themeToggle.setAttribute("aria-label", label);
     themeToggle.title = label;
   }

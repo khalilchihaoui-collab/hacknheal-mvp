@@ -432,7 +432,7 @@ def add_event(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> 
         "value_g_l": body.get("value_g_l"),
         "attachment_id": body.get("attachment_id"),
         "site": body.get("site"),
-        "regions": [str(r)[:24] for r in (body.get("regions") or []) if isinstance(r, str)][:18],
+        "regions": [str(r)[:24] for r in (body.get("regions") or []) if isinstance(r, str)][:38],
     }
     entry.events = sorted([*entry.events, event], key=lambda e: e.get("time") or "99:99")
     if event["regions"]:

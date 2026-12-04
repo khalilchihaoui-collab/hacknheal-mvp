@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-i18n-page="patient">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <title>وعي · اليوم</title>
 <link rel="stylesheet" href="/static/patient/patient.css">
 </head>
-<body>
+<body data-default-language="ar">
 <div class="app">
 
   <header class="topbar">
@@ -16,11 +16,16 @@
       <span id="brandName">وعي</span>
     </div>
     <div class="top-actions">
+      <nav class="language-toggle" aria-label="لغة الواجهة" data-i18n-aria-label="language">
+        <button type="button" data-language="fr" aria-pressed="false">FR</button>
+        <button type="button" data-language="en" aria-pressed="false">EN</button>
+        <button type="button" data-language="ar" aria-pressed="false">در</button>
+      </nav>
       <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="الوضع الداكن" title="الوضع الداكن">☾</button>
       <nav class="toggle" aria-label="فضاء المريض">
-        <button id="journalTab" class="on" type="button">اليوم</button>
-        <button id="medicalTab" type="button">ملفّي</button>
-      <a href="/clinician">الطبيب</a>
+        <button id="journalTab" class="on" type="button" data-i18n="today">اليوم</button>
+        <button id="medicalTab" type="button" data-i18n="myFile">ملفّي</button>
+      <a href="/clinician" data-i18n="doctor">الطبيب</a>
       </nav>
     </div>
   </header>
@@ -28,45 +33,45 @@
   <main id="scroll">
     <div id="journalView">
       <section class="hello">
-        <h1>كيفاش تحس روحك اليوم؟</h1>
+        <h1 data-i18n="patientGreeting">كيفاش تحس روحك اليوم؟</h1>
         <p class="muted" id="dateLine">—</p>
       </section>
 
       <section class="mic-wrap">
-        <button id="micBtn" class="mic" aria-label="احكي">
+        <button id="micBtn" class="mic" aria-label="احكي" data-i18n-aria-label="speak">
           <span class="mic-icon">🎙</span>
-          <span class="mic-label">احكي</span>
+          <span class="mic-label" data-i18n="speak">احكي</span>
         </button>
-        <p class="hint" id="micHint">ولا اكتب تحت، كيما تحب</p>
+        <p class="hint" id="micHint" data-i18n="typeInstead">ولا اكتب تحت، كيما تحب</p>
       </section>
 
-      <section class="grid" id="grid" aria-label="زيد حاجة">
-        <button data-type="symptome" data-label="وجيعة"><span>🩹</span>وجيعة</button>
-        <button data-type="insuline" data-label="إنسولين"><span>💉</span>إنسولين</button>
-        <button data-type="repas" data-label="ماكلة"><span>🍽</span>ماكلة</button>
-        <button data-type="glycemie" data-label="سكّر الدم"><span>🩸</span>سكّر الدم</button>
-        <button data-type="mesure" data-label="تصويرة"><span>📷</span>تصويرة</button>
-        <button data-type="autre" data-label="أخرى"><span>➕</span>أخرى</button>
+      <section class="grid" id="grid" aria-label="زيد حاجة" data-i18n-aria-label="addSomething">
+        <button data-type="symptome" data-label="وجيعة"><span>🩹</span><span data-i18n="pain">وجيعة</span></button>
+        <button data-type="insuline" data-label="إنسولين"><span>💉</span><span data-i18n="insulin">إنسولين</span></button>
+        <button data-type="repas" data-label="ماكلة"><span>🍽</span><span data-i18n="meal">ماكلة</span></button>
+        <button data-type="glycemie" data-label="سكّر الدم"><span>🩸</span><span data-i18n="bloodSugar">سكّر الدم</span></button>
+        <button data-type="mesure" data-label="تصويرة"><span>📷</span><span data-i18n="photo">تصويرة</span></button>
+        <button data-type="autre" data-label="أخرى"><span>➕</span><span data-i18n="other">أخرى</span></button>
       </section>
 
       <section class="write">
-        <label class="sr" for="note">اكتب هنا</label>
-        <textarea id="note" rows="3" maxlength="900" placeholder="مثال: نمت 3 سوايع، خذيت إنسولين، و بعدها حسيت بدوخة…"></textarea>
+        <label class="sr" for="note" data-i18n="writeHere">اكتب هنا</label>
+        <textarea id="note" rows="3" maxlength="900" placeholder="مثال: نمت 3 سوايع، خذيت إنسولين، و بعدها حسيت بدوخة…" data-i18n-placeholder="notePlaceholder"></textarea>
         <div class="write-row">
-          <button id="sendBtn" class="primary">سجّل اليوم</button>
+          <button id="sendBtn" class="primary" data-i18n="saveDay">سجّل اليوم</button>
           <span id="status" class="status" role="status"></span>
         </div>
       </section>
 
       <section class="day">
-        <h2>الجرد متاع اليوم</h2>
+        <h2 data-i18n="todayLog">الجرد متاع اليوم</h2>
         <ul id="timeline" class="timeline"></ul>
-        <p id="emptyDay" class="muted small" hidden>ما فماش معطيات اليوم. احكي ولا اختار من فوق.</p>
+        <p id="emptyDay" class="muted small" hidden data-i18n="noDataToday">ما فماش معطيات اليوم. احكي ولا اختار من فوق.</p>
       </section>
 
       <p class="disclaimer">
-        ملاحظة: هذي ملاحظات شخصية برك. ماهيش تشخيص ولا نصيحة طبية، و ما تبدّلش الدوا.
-        كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.
+        <span data-i18n="patientDisclaimer">ملاحظة: هذي ملاحظات شخصية برك. ماهيش تشخيص ولا نصيحة طبية، و ما تبدّلش الدوا.
+        كان تحس بخطر، اتصل بالطبيب ولا الإسعاف.</span>
       </p>
     </div>
 
@@ -76,7 +81,7 @@
           <h1 id="medicalTitle">ملفّي الصحي</h1>
           <p id="medicalIntro" class="muted">معلوماتك اللي تسجّلها إنت، باش تلقاهم في بلاصة وحدة.</p>
         </div>
-        <div class="languages" role="group" aria-label="لغة الملف">
+        <div class="languages" role="group" aria-label="لغة الملف" data-i18n-aria-label="medicalLanguage">
           <button type="button" data-med-lang="ar" aria-pressed="true">دارجة</button>
           <button type="button" data-med-lang="fr" aria-pressed="false">Français</button>
           <button type="button" data-med-lang="en" aria-pressed="false">English</button>
@@ -162,12 +167,13 @@
     <div class="sheet-card">
       <div class="sheet-head">
         <h2 id="sheetTitle">زيد</h2>
-        <button class="close" data-close aria-label="غلق">✕</button>
+        <button class="close" data-close aria-label="غلق" data-i18n-aria-label="close">✕</button>
       </div>
       <div id="sheetBody"></div>
     </div>
   </div>
 </div>
+<script src="/static/i18n.js"></script>
 <script src="/static/patient/patient.js"></script>
 </body>
 </html>

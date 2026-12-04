@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-i18n-page="clinician">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,22 +16,30 @@
       <span id="brandName">Wa3y</span>
     </a>
     <div class="top-actions">
+      <nav class="language-toggle" aria-label="Langue" data-i18n-aria-label="language">
+        <button type="button" data-language="fr" aria-pressed="false">FR</button>
+        <button type="button" data-language="en" aria-pressed="false">EN</button>
+      </nav>
+      <div class="font-size-controls" role="group" aria-label="Taille du texte" data-i18n-aria-label="fontSize">
+        <button id="fontSmaller" type="button" aria-label="Réduire la taille du texte" data-i18n-aria-label="decreaseTextSize">A−</button>
+        <button id="fontLarger" type="button" aria-label="Augmenter la taille du texte" data-i18n-aria-label="increaseTextSize">A+</button>
+      </div>
       <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Activer le thème sombre" title="Activer le thème sombre">☾</button>
       <nav class="toggle" aria-label="Espace">
-        <a href="/patient">Patient</a>
-        <span class="on" aria-current="page">Clinicien</span>
+        <a href="/patient" data-i18n="patient">Patient</a>
+        <span class="on" aria-current="page" data-i18n="clinician">Clinicien</span>
       </nav>
     </div>
   </header>
 
   <div class="subbar">
     <div class="who">
-      <strong>Consultation</strong>
+      <strong data-i18n="consultation">Consultation</strong>
       <span id="patientName">—</span>
       <span class="dot">·</span>
       <span id="periodLabel">—</span>
     </div>
-    <span class="badge" title="La séparation des rôles est simulée pour la démonstration">session simulée</span>
+    <span class="badge" title="La séparation des rôles est simulée pour la démonstration" data-i18n="simulatedSession">session simulée</span>
   </div>
 
   <main id="scroll">
@@ -43,47 +51,48 @@
 
   <footer class="composer">
     <div class="chips" id="chips">
-      <button data-q="Quels sont les motifs rapportés ?">Motifs</button>
-      <button data-q="Quelle est l’évolution sur les 14 derniers jours ?">Évolution</button>
-      <button data-q="Qu’est-ce qui n’est pas rapporté ?">Non rapporté</button>
-      <button data-q="Quelles sont les limites et les sources ?">Limites</button>
+      <button data-q="Quels sont les motifs rapportés ?" data-i18n="reportedMotifs">Motifs</button>
+      <button data-q="Quelle est l’évolution sur les 14 derniers jours ?" data-i18n="evolution">Évolution</button>
+      <button data-q="Qu’est-ce qui n’est pas rapporté ?" data-i18n="notReported">Non rapporté</button>
+      <button data-q="Quelles sont les limites et les sources ?" data-i18n="limits">Limites</button>
     </div>
     <form id="askForm" autocomplete="off">
-      <input id="askInput" placeholder="Demander : …" aria-label="Poser une question" maxlength="500">
-      <button type="submit" aria-label="Envoyer">➤</button>
+      <input id="askInput" placeholder="Demander : …" aria-label="Poser une question" data-i18n-placeholder="askPlaceholder" data-i18n-aria-label="askQuestion" maxlength="500">
+      <button type="submit" aria-label="Envoyer" data-i18n-aria-label="send">➤</button>
     </form>
     <p id="offlineNote" class="offline-note" hidden>
-      Hors ligne · réponses déterministes, rien ne quitte l’appareil.
+      <span data-i18n="offline">Hors ligne · réponses déterministes, rien ne quitte l’appareil.</span>
     </p>
-    <button id="deidBtn" class="link" type="button">Données envoyées au modèle</button>
+    <button id="deidBtn" class="link" type="button" data-i18n="modelData">Données envoyées au modèle</button>
   </footer>
 </div>
 
 <div id="mediaModal" class="modal" hidden>
   <div class="modal-card media-card">
-    <button class="close" data-close aria-label="Fermer">✕</button>
+    <button class="close" data-close aria-label="Fermer" data-i18n-aria-label="closeModal">✕</button>
     <div id="mediaBody"></div>
   </div>
 </div>
 
 <div id="deidModal" class="modal" hidden>
   <div class="modal-card">
-    <button class="close" data-close aria-label="Fermer">✕</button>
-    <h2>Données envoyées au modèle</h2>
-    <p class="muted small">Ce panneau est la preuve de la frontière : à gauche ce qui part, à droite ce qui reste sur l’appareil.</p>
+    <button class="close" data-close aria-label="Fermer" data-i18n-aria-label="closeModal">✕</button>
+    <h2 data-i18n="modelData">Données envoyées au modèle</h2>
+    <p class="muted small" data-i18n="deidDescription">Ce panneau est la preuve de la frontière : à gauche ce qui part, à droite ce qui reste sur l’appareil.</p>
     <div class="deid">
       <div>
-        <h3>Envoyé</h3>
+        <h3 data-i18n="sent">Envoyé</h3>
         <pre id="deidSent"></pre>
       </div>
       <div>
-        <h3>Retenu sur l’appareil</h3>
+        <h3 data-i18n="staysLocal">Retenu sur l’appareil</h3>
         <ul id="deidRetained"></ul>
       </div>
     </div>
   </div>
 </div>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/clinician/clinician.js"></script>
 </body>
 </html>

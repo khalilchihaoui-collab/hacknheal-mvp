@@ -67,6 +67,16 @@ REGION_FR = {
     "thigh_l": "cuisse G", "thigh_r": "cuisse D",
     "shin_l": "jambe G", "shin_r": "jambe D",
     "foot_l": "pied G", "foot_r": "pied D",
+    "back_head": "arrière de la tête", "back_neck": "nuque",
+    "back_upper_l": "haut du dos G", "back_upper_r": "haut du dos D",
+    "back_lower_l": "bas du dos G", "back_lower_r": "bas du dos D",
+    "back_hip_l": "hanche G, arrière", "back_hip_r": "hanche D, arrière",
+    "back_arm_l": "bras G, arrière", "back_arm_r": "bras D, arrière",
+    "back_forearm_l": "avant-bras G, arrière", "back_forearm_r": "avant-bras D, arrière",
+    "back_hand_l": "main G, dos", "back_hand_r": "main D, dos",
+    "back_thigh_l": "cuisse G, arrière", "back_thigh_r": "cuisse D, arrière",
+    "back_shin_l": "mollet G", "back_shin_r": "mollet D",
+    "back_foot_l": "talon G", "back_foot_r": "talon D",
 }
 
 SITE_FR = {
