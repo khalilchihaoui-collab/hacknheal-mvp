@@ -75,23 +75,48 @@
   });
 
   /* ---------------------------------------------------------------- timeline */
-  function renderTimeline(entry) {
+  let timelinePhotoUrls = [];
+  function renderTimeline(entry, reportTimes = [], journalPhotos = []) {
+    timelinePhotoUrls.forEach((url) => URL.revokeObjectURL(url));
+    timelinePhotoUrls = [];
     const ul = $("#timeline");
     const empty = $("#emptyDay");
     ul.innerHTML = "";
     const events = (entry && entry.events) || [];
     const note = entry && (entry.raw_text || entry.notes) ? (entry.raw_text || entry.notes) : "";
-    if (!events.length && !note) { empty.hidden = false; return; }
+    if (!events.length && !note && !journalPhotos.length) { empty.hidden = false; return; }
     empty.hidden = true;
+    const timeQueues = new Map();
+    reportTimes.forEach((item) => {
+      const key = `${item.type}|${item.time}|${item.detail}`;
+      if (!timeQueues.has(key)) timeQueues.set(key, []);
+      timeQueues.get(key).push(item.recordedAt);
+    });
     events.forEach((ev) => {
       const li = document.createElement("li");
       const sev = ev.severity ? `<span class="sev">${esc(ev.severity)}/10</span>` : "";
+      const key = `${ev.type}|${ev.time || ""}|${ev.detail || ""}`;
+      const recordedAt = timeQueues.get(key)?.shift();
+      const recordedLabel = recordedAt
+        ? `<small class="recorded-time">صار ${esc(ev.time || "--:--")} · تسجّل ${esc(new Date(recordedAt).toLocaleTimeString("ar-TN", { hour: "2-digit", minute: "2-digit" }))}</small>`
+        : "";
       const detail = ev.value_g_l
         ? `${Number(ev.value_g_l).toFixed(2).replace(".", ",")} g/L`
         : esc(detailAr(ev.detail));
       li.innerHTML = `<time>${esc(ev.time || "--:--")}</time>
         <span><span class="k">${esc(KIND[ev.type] || "أخرى")}</span>
-        <span class="d"> · ${detail}</span>${sev}</span>`;
+        <span class="d"> · ${detail}</span>${sev}${recordedLabel}</span>`;
+      ul.appendChild(li);
+    });
+    journalPhotos.forEach((photo) => {
+      const li = document.createElement("li");
+      const imageUrl = URL.createObjectURL(photo.image);
+      timelinePhotoUrls.push(imageUrl);
+      li.className = "timeline-photo";
+      li.innerHTML = `<time>${esc(photo.time || "--:--")}</time>
+        <span><span class="k">تصويرة</span>${photo.note ? `<span class="d"> · ${esc(photo.note)}</span>` : ""}
+        <small class="recorded-time">تسجّلت ${esc(new Date(photo.recordedAt).toLocaleTimeString("ar-TN", { hour: "2-digit", minute: "2-digit" }))}</small>
+        <a href="${imageUrl}" target="_blank" rel="noopener"><img src="${imageUrl}" alt="تصويرة مضافة لنهارك"></a></span>`;
       ul.appendChild(li);
     });
     if (!events.length && note) {
@@ -102,14 +127,23 @@
     }
   }
 
+  async function getJournalPhotos(date) {
+    const records = await medicalRequest("journalPhotos", "readonly", (store) => store.getAll());
+    return records.filter((record) => record.uid === UID && record.date === date)
+      .sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  }
+
   async function refresh() {
     try {
       const out = await api("/api/entries");
       const entries = out.entries || [];
       const today = todayISO();
-      const entry = entries.find((e) => e.date === today) || entries[entries.length - 1] || null;
-      renderTimeline(entry);
-      if (!entries.length) {
+      const todayEntry = entries.find((e) => e.date === today) || null;
+      const journalPhotos = await getJournalPhotos(today);
+      const entry = todayEntry || (journalPhotos.length ? null : entries[entries.length - 1] || null);
+      const reportTimes = entry ? await getEventReportTimes(entry.date) : [];
+      renderTimeline(entry, reportTimes, journalPhotos);
+      if (!entries.length && !journalPhotos.length) {
         $("#status").textContent = "ما فماش معطيات. اكتب ولا احكي، و بعدها سجّل.";
       }
     } catch (e) {
@@ -182,6 +216,7 @@
   /* ---------------------------------------------------------------- quick add sheet */
   const sheet = $("#sheet");
   const body = $("#sheetBody");
+  let sheetPhotoPreviewUrl = "";
 
   function openSheet(title, html, wire) {
     $("#sheetTitle").textContent = title;
@@ -189,20 +224,105 @@
     sheet.hidden = false;
     wire && wire();
   }
-  function closeSheet() { sheet.hidden = true; body.innerHTML = ""; }
+  function closeSheet() {
+    sheet.hidden = true;
+    body.innerHTML = "";
+    if (sheetPhotoPreviewUrl) URL.revokeObjectURL(sheetPhotoPreviewUrl);
+    sheetPhotoPreviewUrl = "";
+  }
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-close]") || e.target === sheet) closeSheet();
   });
 
   async function postEvent(payload) {
-    await api("/api/events", { method: "POST", body: JSON.stringify({ date: todayISO(), ...payload }) });
-    closeSheet();
-    $("#status").textContent = "تزادت ✓";
-    await refresh();
+    const recordedAt = new Date().toISOString();
+    const date = payload.date || todayISO();
+    $("#status").classList.remove("err");
+    let reportTimeSaved = true;
+    try {
+      await api("/api/events", { method: "POST", body: JSON.stringify({ date, ...payload }) });
+      try {
+        await medicalRequest("eventTimes", "readwrite", (store) => store.add({
+          uid: UID, date, type: payload.type, time: payload.time || "",
+          detail: payload.detail || "", recordedAt,
+        }));
+      } catch {
+        reportTimeSaved = false;
+      }
+      closeSheet();
+      $("#status").textContent = reportTimeSaved
+        ? "تزادت ✓" : "تسجّلت المعلومة، أما وقت التدوين ما تخزّنش في المتصفح.";
+      await refresh();
+    } catch (error) {
+      $("#status").textContent = `ما نجحش التسجيل: ${error.message}`;
+      $("#status").classList.add("err");
+    }
   }
 
   const ICONS = { 1: "🙂", 2: "😐", 3: "😣", 4: "😖", 5: "😫" };
+
+  function injectionMapSVG(counts) {
+    const points = [
+      { id: "upper_arm_l", label: "ذراع يسار", x: 174, y: 112 },
+      { id: "upper_arm_r", label: "ذراع يمين", x: 66, y: 112 },
+      { id: "abdomen_l", label: "كرش يسار", x: 132, y: 152 },
+      { id: "abdomen_r", label: "كرش يمين", x: 108, y: 152 },
+      { id: "thigh_l", label: "فخذ يسار", x: 133, y: 238 },
+      { id: "thigh_r", label: "فخذ يمين", x: 107, y: 238 },
+    ];
+    const markers = points.map((point) => `<g class="injection-point${counts[point.id] ? " has-count" : ""}"
+      data-injection-site="${point.id}" data-site-label="${point.label}" role="button" tabindex="0"
+      aria-label="${point.label}: ${counts[point.id] || 0}">
+      <circle class="point-hit" cx="${point.x}" cy="${point.y}" r="16"></circle>
+      <circle class="point-core" cx="${point.x}" cy="${point.y}" r="9"></circle>
+      <text class="point-count" x="${point.x}" y="${point.y + 3}">${counts[point.id] || "+"}</text>
+      </g>`).join("");
+    return `<svg class="injection-map" viewBox="0 0 240 300" role="group" aria-label="خريطة الجسم: اختار موضع الحقن">
+      <circle class="body-head" cx="120" cy="31" r="20"></circle>
+      <path class="body-shape" d="M94 61 Q120 52 146 61 L158 76 L176 128 L161 137 L150 105 L151 166
+        L143 188 L151 278 L130 280 L120 210 L110 280 L89 278 L97 188 L89 166 L90 105 L79 137
+        L64 128 L82 76 Z"></path>
+      <line class="body-center" x1="120" y1="68" x2="120" y2="177"></line>
+      ${markers}
+    </svg>`;
+  }
+
+  function wireInjectionMap(counts) {
+    const list = body.querySelector("#injectionSites");
+    const update = () => {
+      body.querySelectorAll("[data-injection-site]").forEach((marker) => {
+        const n = counts[marker.dataset.injectionSite] || 0;
+        marker.classList.toggle("has-count", n > 0);
+        marker.querySelector(".point-count").textContent = n || "+";
+        marker.setAttribute("aria-label", `${marker.dataset.siteLabel}: ${n}`);
+      });
+      body.querySelectorAll("[data-site-count]").forEach((counter) => {
+        counter.textContent = String(counts[counter.dataset.siteCount] || 0);
+      });
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      $("#injectionTotal").textContent = String(total);
+      $("#saveInjections").disabled = total === 0;
+    };
+    const adjust = (id, delta) => {
+      const next = Math.max(0, Math.min(20, (counts[id] || 0) + delta));
+      if (next) counts[id] = next;
+      else delete counts[id];
+      update();
+    };
+    list.addEventListener("click", (event) => {
+      const marker = event.target.closest("[data-injection-site]");
+      if (marker) { adjust(marker.dataset.injectionSite, 1); return; }
+      const button = event.target.closest("[data-site-action]");
+      if (button) adjust(button.dataset.siteAction, Number(button.dataset.delta));
+    });
+    list.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const marker = event.target.closest("[data-injection-site]");
+      if (marker) { event.preventDefault(); adjust(marker.dataset.injectionSite, 1); }
+    });
+    update();
+  }
 
   /* ---------------------------------------------------------------- body map (18 zones) */
   const BODY = [
@@ -274,6 +394,8 @@
         </div>
         <span class="label">شنية؟ (اختياري)</span>
         <input type="text" id="detail" placeholder="مثال: راسي، دوخة…">
+        <label class="label" for="occurredTime">وقتاش صارت؟</label>
+        <input type="time" id="occurredTime" value="${nowHM()}">
         <details class="where">
           <summary>وين بالضبط؟ (اختياري)</summary>
           ${bodyMapSVG()}
@@ -293,7 +415,7 @@
           $("#faces").children[2].classList.add("on");
           $("#ok").addEventListener("click", () => {
             const detail = $("#detail").value.trim() || "عرض";
-            postEvent({ time: nowHM(), type: "symptome", detail, severity: sev,
+            postEvent({ time: $("#occurredTime").value || nowHM(), type: "symptome", detail, severity: sev,
                         regions: [...picked] });
           });
         });
@@ -315,20 +437,130 @@
       return;
     }
 
-    if (type === "insuline") {
-      const sites = [["abdomen_l", "كرش يسار"], ["abdomen_r", "كرش يمين"], ["thigh_l", "فخذ يسار"],
-                     ["thigh_r", "فخذ يمين"], ["upper_arm_l", "ذراع يسار"], ["upper_arm_r", "ذراع يمين"]];
-      openSheet("إنسولين", `
-        <span class="label">وين غرزت؟</span>
-        <div class="grid" style="grid-template-columns:repeat(2,1fr);margin:0">
-          ${sites.map(([id, label]) => `<button data-site="${id}">${label}</button>`).join("")}
-        </div>
-        <div class="row"><button class="ghost" data-close>غلق</button></div>`,
+    if (type === "mesure") {
+      openSheet("تصويرة نهارك", `
+        <p class="map-hint">اختار تصويرة من تليفونك. تبقى في الجهاز هذا وما تتبعثش للتطبيق.</p>
+        <label class="label" for="journalPhoto">اختار تصويرة (حتى 8 ميغا)</label>
+        <input type="file" id="journalPhoto" accept="image/*">
+        <img id="journalPhotoPreview" class="photo-preview" alt="معاينة التصويرة" hidden>
+        <label class="label" for="photoNote">شنوة تحب تذكر؟ (اختياري)</label>
+        <input type="text" id="photoNote" maxlength="160" placeholder="مثال: نتيجة تحليل">
+        <label class="label" for="photoTime">وقتاش صارت؟</label>
+        <input type="time" id="photoTime" value="${nowHM()}">
+        <div class="row"><button class="primary" id="saveJournalPhoto">سجّل التصويرة</button><button class="ghost" data-close>غلق</button></div>`,
         () => {
-          body.querySelectorAll("[data-site]").forEach((btn) => btn.addEventListener("click", () => {
-            // The site is stored as an id; each side renders it in its own language.
-            postEvent({ time: nowHM(), type: "insuline", detail: btn.dataset.site, site: btn.dataset.site });
-          }));
+          $("#journalPhoto").addEventListener("change", () => {
+            const file = $("#journalPhoto").files[0];
+            const preview = $("#journalPhotoPreview");
+            if (sheetPhotoPreviewUrl) URL.revokeObjectURL(sheetPhotoPreviewUrl);
+            sheetPhotoPreviewUrl = "";
+            preview.hidden = true;
+            if (!file) return;
+            if (!file.type.startsWith("image/") || file.size > PHOTO_MAX) {
+              $("#status").textContent = "اختار تصويرة صحيحة ما تفوتش 8 ميغا.";
+              $("#status").classList.add("err");
+              $("#journalPhoto").value = "";
+              return;
+            }
+            sheetPhotoPreviewUrl = URL.createObjectURL(file);
+            preview.src = sheetPhotoPreviewUrl;
+            preview.hidden = false;
+          });
+          $("#saveJournalPhoto").addEventListener("click", async () => {
+            const button = $("#saveJournalPhoto");
+            let image;
+            try { image = photoFrom($("#journalPhoto")); }
+            catch {
+              $("#status").textContent = "اختار تصويرة صحيحة ما تفوتش 8 ميغا.";
+              $("#status").classList.add("err");
+              return;
+            }
+            if (!image) {
+              $("#journalPhoto").focus();
+              $("#status").textContent = "اختار تصويرة قبل ما تسجّل.";
+              return;
+            }
+            button.disabled = true;
+            const recordedAt = new Date().toISOString();
+            try {
+              await medicalRequest("journalPhotos", "readwrite", (store) => store.add({
+                id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                uid: UID, date: todayISO(), time: $("#photoTime").value || nowHM(),
+                note: $("#photoNote").value.trim(), image, recordedAt,
+              }));
+              closeSheet();
+              $("#status").classList.remove("err");
+              $("#status").textContent = "تسجّلت التصويرة في الجهاز ✓";
+              await refresh();
+            } catch (error) {
+              button.disabled = false;
+              $("#status").textContent = `ما نجّمش نسجّل التصويرة: ${error.message}`;
+              $("#status").classList.add("err");
+            }
+          });
+        });
+      return;
+    }
+
+    if (type === "insuline") {
+      const sites = [["upper_arm_l", "ذراع يسار"], ["upper_arm_r", "ذراع يمين"],
+        ["abdomen_l", "كرش يسار"], ["abdomen_r", "كرش يمين"],
+        ["thigh_l", "فخذ يسار"], ["thigh_r", "فخذ يمين"]];
+      openSheet("إنسولين", `
+        <p class="map-hint">اختار كل بلاصة صار فيها حقن اليوم. كل ضغطة تزيد حقنة؛ تنجم تصلّح العدد قبل التسجيل.</p>
+        <div class="injection-layout" id="injectionSites">
+          ${injectionMapSVG({})}
+          <div class="site-count-list">${sites.map(([id, label]) => `<div class="site-count-row">
+            <span>${label}</span>
+            <button type="button" data-site-action="${id}" data-delta="-1" aria-label="نقص حقنة من ${label}">−</button>
+            <b data-site-count="${id}">0</b>
+            <button type="button" data-site-action="${id}" data-delta="1" aria-label="زيد حقنة في ${label}">＋</button>
+          </div>`).join("")}</div>
+        </div>
+        <div class="injection-summary">عدد الحقن: <strong id="injectionTotal">0</strong></div>
+        <label class="label" for="injectionDate">نهار الحقن</label>
+        <input type="date" id="injectionDate" value="${todayISO()}">
+        <label class="label" for="injectionTime">وقت الحقن</label>
+        <input type="time" id="injectionTime" value="${nowHM()}">
+        <div class="row"><button class="primary" id="saveInjections" disabled>سجّل الحقن</button><button class="ghost" data-close>غلق</button></div>`,
+        () => {
+          const counts = {};
+          wireInjectionMap(counts);
+          $("#saveInjections").addEventListener("click", async () => {
+            const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+            if (!total) return;
+            const saveButton = $("#saveInjections");
+            saveButton.disabled = true;
+            const date = $("#injectionDate").value || todayISO();
+            const time = $("#injectionTime").value || nowHM();
+            const selected = Object.entries(counts).flatMap(([site, count]) => Array(count).fill(site));
+            let saved = 0, reportTimesSaved = true;
+            try {
+              for (const site of selected) {
+                const recordedAt = new Date().toISOString();
+                await api("/api/events", {
+                  method: "POST",
+                  body: JSON.stringify({ date, time, type: "insuline", detail: site, site }),
+                });
+                saved++;
+                try {
+                  await medicalRequest("eventTimes", "readwrite", (store) => store.add({
+                    uid: UID, date, type: "insuline", time, detail: site, recordedAt,
+                  }));
+                } catch { reportTimesSaved = false; }
+              }
+              closeSheet();
+              $("#status").classList.remove("err");
+              $("#status").textContent = reportTimesSaved
+                ? `تسجّلوا ${saved} حقنات ✓` : `تسجّلوا ${saved} حقنات؛ وقت التدوين ما تخزّنش.`;
+              await refresh();
+            } catch (error) {
+              $("#status").textContent = `تسجّلوا ${saved} من ${selected.length}. الباقي ما تسجّلش: ${error.message}`;
+              $("#status").classList.add("err");
+              if (!saved) saveButton.disabled = false;
+              await refresh();
+            }
+          });
         });
       return;
     }
@@ -374,5 +606,415 @@
       });
   });
 
+  /* ---------------------------------------------------------------- local medical file + appearance */
+  const MEDICAL_TEXT = {
+    ar: {
+      dir: "rtl", title: "ملفّي الصحي", intro: "معلوماتك اللي تسجّلها إنت، باش تلقاهم في بلاصة وحدة.",
+      privacy: "الأدوية والفحوصات وتصاورهم ووقت تدوين الأحداث والحساسيّات يبقاو في المتصفح هذا. معلومات البروفايل تتسجّل في تطبيق الديمو. ما تستعملش معلومات حقيقية حسّاسة.",
+      profile: "معلوماتي وحساسيّاتي", profileName: "الاسم اللي تحب يظهر", profileAge: "العمر",
+      profileDiabetes: "نوع السكري", profileWeight: "الوزن (كغ)", profileHeight: "الطول (سم)",
+      profileRegion: "المدينة / المنطقة", profileAllergies: "الحساسيّات اللي صرّحت بيهم",
+      allergyPrivacy: "الحساسيّات تتخزّن في المتصفح هذا فقط وتظهر في مراجعة الطبيب على نفس الجهاز.",
+      saveProfile: "احفظ معلوماتي", profileSaved: "تسجّلت معلومات البروفايل ✓",
+      profileLoadError: "ما نجّمش نحمّل البروفايل.", profileSaveError: "ما نجّمش نحفظ البروفايل.",
+      language: "لغة الملف", medicines: "أدويتي", tests: "تحالِيلي وفحوصاتي",
+      medName: "اسم الدوا *", medPhoto: "تصويرة العلبة ولا الوصفة (اختياري)", photoLimit: "تصويرة واحدة، حتى 8 ميغا. ما تتبعثش من الجهاز.",
+      dose: "الكمية المكتوبة في الوصفة", frequency: "قدّاش من مرة؟", schedule: "وقتاش تاخذو؟ (اختياري)",
+      start: "وقتاش بديت؟", end: "وقتاش وفّيت؟ (اختياري)", prescriber: "الطبيب أو الصيدلي (اختياري)",
+      notes: "ملاحظات أخرى (اختياري)", saveMed: "زيد الدوا", medEmpty: "ما تسجّل حتى دوا توّا.",
+      testName: "اسم التحليل ولا الفحص *", testDate: "التاريخ", testPlace: "وين عملتو؟",
+      testResult: "النتيجة ولا ملاحظة (اختياري)", testPhoto: "تصويرة النتيجة (اختياري)",
+      saveTest: "زيد الفحص", testEmpty: "ما تسجّل حتى فحص توّا.", disclaimer: "هذا دفتر للمعلومات اللي صرّحت بيها إنت. ما يعطيش تشخيص ولا نصيحة، وما يبدّلش الوصفة ولا كلام طبيبك.",
+      medSaved: "تسجّل الدوا في المتصفح ✓", testSaved: "تسجّل الفحص في المتصفح ✓",
+      saveError: "ما نجّمش نسجّل. تأكّد من مساحة المتصفح وعاود.", photoError: "اختار تصويرة صحيحة ما تفوتش 8 ميغا.",
+      storageError: "التخزين في المتصفح موش متاح. جرّب متصفح آخر ولا راجع إعداداتو.",
+      delete: "امسح", confirmDelete: "تحب تمسح المعلومة هاذي والتصويرة متاعها؟",
+      date: "التاريخ", place: "المكان", result: "النتيجة", scheduleLabel: "الوقت",
+      doseLabel: "الكمية المكتوبة", frequencyLabel: "عدد المرات", startLabel: "بديت",
+      endLabel: "وفّيت", prescriberLabel: "الطبيب/الصيدلي", notesLabel: "ملاحظات",
+      darkOn: "فعّل الوضع الداكن", darkOff: "فعّل الوضع الفاتح",
+    },
+    fr: {
+      dir: "ltr", title: "Mon dossier de santé", intro: "Rassemblez ici les informations que vous avez déclarées.",
+      privacy: "Médicaments, examens, photos, allergies et heures de saisie restent dans ce navigateur. Les informations du profil sont enregistrées par le serveur de démonstration. N’utilisez pas de vraies données sensibles.",
+      profile: "Mon profil et mes allergies", profileName: "Nom à afficher", profileAge: "Âge",
+      profileDiabetes: "Type de diabète", profileWeight: "Poids (kg)", profileHeight: "Taille (cm)",
+      profileRegion: "Ville / région", profileAllergies: "Allergies déclarées",
+      allergyPrivacy: "Les allergies sont enregistrées uniquement dans ce navigateur et visibles dans la revue clinicien sur ce même appareil.",
+      saveProfile: "Enregistrer mon profil", profileSaved: "Profil enregistré ✓",
+      profileLoadError: "Impossible de charger le profil.", profileSaveError: "Impossible d’enregistrer le profil.",
+      language: "Langue du dossier", medicines: "Mes médicaments", tests: "Mes analyses et examens",
+      medName: "Nom du médicament *", medPhoto: "Photo de la boîte ou de l’ordonnance (facultatif)", photoLimit: "Une photo, jusqu’à 8 Mo. Elle reste sur cet appareil.",
+      dose: "Quantité telle qu’indiquée sur l’ordonnance", frequency: "Combien de prises ?", schedule: "À quel moment ? (facultatif)",
+      start: "Date de début", end: "Date de fin (facultatif)", prescriber: "Médecin ou pharmacien (facultatif)",
+      notes: "Autres notes (facultatif)", saveMed: "Ajouter le médicament", medEmpty: "Aucun médicament enregistré.",
+      testName: "Nom de l’analyse ou de l’examen *", testDate: "Date", testPlace: "Lieu de l’examen",
+      testResult: "Résultat ou note (facultatif)", testPhoto: "Photo du résultat (facultatif)",
+      saveTest: "Ajouter l’examen", testEmpty: "Aucun examen enregistré.", disclaimer: "Ce dossier conserve les informations que vous déclarez. Il ne fournit ni diagnostic ni conseil et ne remplace pas l’ordonnance ou l’avis de votre médecin.",
+      medSaved: "Médicament enregistré dans le navigateur ✓", testSaved: "Examen enregistré dans le navigateur ✓",
+      saveError: "Enregistrement impossible. Vérifiez l’espace disponible dans le navigateur et réessayez.", photoError: "Choisissez une image valide de 8 Mo maximum.",
+      storageError: "Le stockage local du navigateur n’est pas disponible. Essayez un autre navigateur ou vérifiez ses réglages.",
+      delete: "Supprimer", confirmDelete: "Supprimer cette information et sa photo ?",
+      date: "Date", place: "Lieu", result: "Résultat", scheduleLabel: "Moment",
+      doseLabel: "Quantité déclarée", frequencyLabel: "Fréquence", startLabel: "Début",
+      endLabel: "Fin", prescriberLabel: "Médecin/pharmacien", notesLabel: "Notes",
+      darkOn: "Activer le thème sombre", darkOff: "Activer le thème clair",
+    },
+    en: {
+      dir: "ltr", title: "My health record", intro: "Keep the information you enter together in one place.",
+      privacy: "Medicines, tests, photos, allergies and logging times stay in this browser. Profile details are stored by the demo server. Do not enter real sensitive health data.",
+      profile: "My profile and allergies", profileName: "Display name", profileAge: "Age",
+      profileDiabetes: "Diabetes type", profileWeight: "Weight (kg)", profileHeight: "Height (cm)",
+      profileRegion: "City / region", profileAllergies: "Declared allergies",
+      allergyPrivacy: "Allergies are stored only in this browser and appear in clinician review on this same device.",
+      saveProfile: "Save my profile", profileSaved: "Profile saved ✓",
+      profileLoadError: "Could not load the profile.", profileSaveError: "Could not save the profile.",
+      language: "Record language", medicines: "My medicines", tests: "My tests and examinations",
+      medName: "Medicine name *", medPhoto: "Photo of package or prescription (optional)", photoLimit: "One photo, up to 8 MB. It stays on this device.",
+      dose: "Amount as written on the prescription", frequency: "How many times?", schedule: "When do you take it? (optional)",
+      start: "Start date", end: "End date (optional)", prescriber: "Doctor or pharmacist (optional)",
+      notes: "Other notes (optional)", saveMed: "Add medicine", medEmpty: "No medicines recorded yet.",
+      testName: "Test or examination name *", testDate: "Date", testPlace: "Where was it done?",
+      testResult: "Result or note (optional)", testPhoto: "Photo of the result (optional)",
+      saveTest: "Add test", testEmpty: "No tests recorded yet.", disclaimer: "This record stores information you enter. It does not provide a diagnosis or advice and does not replace your prescription or clinician’s guidance.",
+      medSaved: "Medicine saved in this browser ✓", testSaved: "Test saved in this browser ✓",
+      saveError: "Could not save. Check available browser storage and try again.", photoError: "Choose a valid image no larger than 8 MB.",
+      storageError: "Browser storage is unavailable. Try another browser or check its settings.",
+      delete: "Delete", confirmDelete: "Delete this information and its photo?",
+      date: "Date", place: "Place", result: "Result", scheduleLabel: "Timing",
+      doseLabel: "Reported amount", frequencyLabel: "Frequency", startLabel: "Started",
+      endLabel: "Ended", prescriberLabel: "Doctor/pharmacist", notesLabel: "Notes",
+      darkOn: "Enable dark theme", darkOff: "Enable light theme",
+    },
+  };
+  let medicalLanguage = localStorage.getItem("wa3y_med_lang");
+  if (!MEDICAL_TEXT[medicalLanguage]) medicalLanguage = "ar";
+  let medicalDbPromise;
+  const MEDICAL_DB = "wa3y-medical-records";
+  const PHOTO_MAX = 8 * 1024 * 1024;
+  let recordImageUrls = [];
+
+  function medicalText(key) { return MEDICAL_TEXT[medicalLanguage][key]; }
+
+  function applyMedicalLanguage() {
+    const text = MEDICAL_TEXT[medicalLanguage];
+    const labels = {
+      medicalTitle: "title", medicalIntro: "intro", medicalPrivacy: "privacy",
+      profileSectionTitle: "profile", profileNameLabel: "profileName", profileAgeLabel: "profileAge",
+      profileDiabetesLabel: "profileDiabetes", profileWeightLabel: "profileWeight",
+      profileHeightLabel: "profileHeight", profileRegionLabel: "profileRegion",
+      profileAllergiesLabel: "profileAllergies", allergyPrivacy: "allergyPrivacy",
+      saveProfile: "saveProfile",
+      medSectionTitle: "medicines", testSectionTitle: "tests", medNameLabel: "medName",
+      medPhotoLabel: "medPhoto", photoLimit: "photoLimit", medDoseLabel: "dose",
+      medFrequencyLabel: "frequency", medScheduleLabel: "schedule", medStartLabel: "start",
+      medEndLabel: "end", medPrescriberLabel: "prescriber", medNotesLabel: "notes",
+      saveMed: "saveMed", medEmpty: "medEmpty", testNameLabel: "testName",
+      testDateLabel: "testDate", testPlaceLabel: "testPlace", testResultLabel: "testResult",
+      testPhotoLabel: "testPhoto", testPhotoLimit: "photoLimit", saveTest: "saveTest",
+      testEmpty: "testEmpty", medicalDisclaimer: "disclaimer",
+    };
+    Object.entries(labels).forEach(([id, key]) => { $(`#${id}`).textContent = text[key]; });
+    $("#medicalView").dir = text.dir;
+    $("#medicalView").lang = medicalLanguage === "ar" ? "ar" : medicalLanguage;
+    document.querySelectorAll("[data-med-lang]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.medLang === medicalLanguage));
+    });
+    $("#medDose").placeholder = text.dose;
+    $("#medFrequency").placeholder = medicalLanguage === "ar" ? "مثال: مرّتين في النهار" :
+      medicalLanguage === "fr" ? "Ex. : deux fois par jour" : "e.g. twice a day";
+    $("#medSchedule").placeholder = medicalLanguage === "ar" ? "مثال: الصباح وبعد العشا" :
+      medicalLanguage === "fr" ? "Ex. : matin et après le dîner" : "e.g. morning and after dinner";
+    $("#themeToggle").setAttribute("aria-label", text.darkOn);
+    $("#themeToggle").title = text.darkOn;
+    updateThemeButton();
+    renderMedicalRecords();
+  }
+
+  let patientProfileLoaded = false;
+  async function loadPatientProfile() {
+    try {
+      const profile = await api("/api/profile");
+      $("#profileName").value = profile.display_name || "";
+      $("#profileAge").value = profile.age ?? "";
+      $("#profileDiabetes").value = profile.diabetes_type || "";
+      $("#profileWeight").value = profile.weight_kg ?? "";
+      $("#profileHeight").value = profile.height_cm ?? "";
+      $("#profileRegion").value = profile.region || "";
+      $("#profileAllergies").value = localStorage.getItem(`wa3y_allergies_${UID}`) || "";
+      patientProfileLoaded = true;
+    } catch (error) {
+      $("#medicalStatus").textContent = `${medicalText("profileLoadError")} (${error.message})`;
+      $("#medicalStatus").classList.add("err");
+    }
+  }
+
+  $("#patientProfileForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("#saveProfile");
+    button.disabled = true;
+    $("#medicalStatus").classList.remove("err");
+    try {
+      const numberOrNull = (selector) => $(selector).value === "" ? null : Number($(selector).value);
+      await api("/api/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          display_name: $("#profileName").value.trim(),
+          age: numberOrNull("#profileAge"),
+          diabetes_type: $("#profileDiabetes").value.trim(),
+          weight_kg: numberOrNull("#profileWeight"),
+          height_cm: numberOrNull("#profileHeight"),
+          region: $("#profileRegion").value.trim(),
+        }),
+      });
+      localStorage.setItem(`wa3y_allergies_${UID}`, $("#profileAllergies").value.trim());
+      $("#medicalStatus").textContent = medicalText("profileSaved");
+      patientProfileLoaded = true;
+    } catch (error) {
+      $("#medicalStatus").textContent = `${medicalText("profileSaveError")} (${error.message})`;
+      $("#medicalStatus").classList.add("err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function openMedicalDb() {
+    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable"));
+    if (!medicalDbPromise) {
+      medicalDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(MEDICAL_DB, 3);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains("medicines")) db.createObjectStore("medicines", { keyPath: "id" });
+          if (!db.objectStoreNames.contains("tests")) db.createObjectStore("tests", { keyPath: "id" });
+          if (!db.objectStoreNames.contains("eventTimes")) db.createObjectStore("eventTimes", { autoIncrement: true });
+          if (!db.objectStoreNames.contains("journalPhotos")) db.createObjectStore("journalPhotos", { keyPath: "id" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open medical storage"));
+      }).catch((error) => {
+        medicalDbPromise = null;
+        throw error;
+      });
+    }
+    return medicalDbPromise;
+  }
+
+  function medicalRequest(storeName, mode, action) {
+    return openMedicalDb().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, mode);
+      let result;
+      const request = action(tx.objectStore(storeName));
+      request.onsuccess = () => { result = request.result; };
+      request.onerror = () => reject(request.error || new Error("Medical record request failed"));
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || new Error("Medical record transaction failed"));
+      tx.onabort = () => reject(tx.error || new Error("Medical record transaction was aborted"));
+    }));
+  }
+
+  async function getEventReportTimes(date) {
+    try {
+      const records = await medicalRequest("eventTimes", "readonly", (store) => store.getAll());
+      return records.filter((record) => record.uid === UID && record.date === date)
+        .sort((a, b) => String(a.recordedAt).localeCompare(String(b.recordedAt)));
+    } catch (error) {
+      $("#status").textContent = `وقت التدوين في المتصفح موش متاح: ${error.message}`;
+      $("#status").classList.add("err");
+      return [];
+    }
+  }
+
+  function addMedicalRecord(storeName, data) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return medicalRequest(storeName, "readwrite", (store) =>
+      store.add({ ...data, id, uid: UID, createdAt: new Date().toISOString() }));
+  }
+
+  async function getMedicalRecords(storeName) {
+    const records = await medicalRequest(storeName, "readonly", (store) => store.getAll());
+    return records.filter((record) => record.uid === UID)
+      .sort((a, b) => String(b.date || b.start || b.createdAt).localeCompare(String(a.date || a.start || a.createdAt)));
+  }
+
+  async function deleteMedicalRecord(storeName, id) {
+    const db = await openMedicalDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, "readwrite");
+      const store = tx.objectStore(storeName);
+      const request = store.get(id);
+      request.onsuccess = () => {
+        if (request.result && request.result.uid === UID) store.delete(id);
+      };
+      request.onerror = () => reject(request.error || new Error("Could not find medical record"));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error("Could not delete medical record"));
+      tx.onabort = () => reject(tx.error || new Error("Medical record deletion was aborted"));
+    });
+  }
+
+  function photoFrom(input) {
+    const file = input.files && input.files[0];
+    if (!file) return null;
+    if (!file.type.startsWith("image/") || file.size > PHOTO_MAX) throw new Error("invalid photo");
+    return file;
+  }
+
+  function recordDetails(record, keys) {
+    return keys.filter(([field]) => record[field])
+      .map(([field, label]) => `<p><b>${esc(medicalText(label))}:</b> ${esc(record[field])}</p>`).join("");
+  }
+
+  function renderRecordList(list, empty, records, type) {
+    const storeName = type === "medicine" ? "medicines" : "tests";
+    $(empty).hidden = records.length > 0;
+    const ul = $(list);
+    ul.innerHTML = "";
+    records.forEach((record) => {
+      const li = document.createElement("li");
+      li.className = "record-item";
+      const image = record.photo ? URL.createObjectURL(record.photo) : "";
+      if (image) recordImageUrls.push(image);
+      const title = esc(record.name);
+      const details = type === "medicine"
+        ? recordDetails(record, [["dose", "doseLabel"], ["frequency", "frequencyLabel"],
+          ["schedule", "scheduleLabel"], ["start", "startLabel"], ["end", "endLabel"],
+          ["prescriber", "prescriberLabel"], ["notes", "notesLabel"]])
+        : recordDetails(record, [["date", "date"], ["place", "place"], ["result", "result"]]);
+      const imageHtml = image ? `<a href="${image}" target="_blank" rel="noopener"><img src="${image}" alt="${esc(medicalText(type === "medicine" ? "medPhoto" : "testPhoto"))}" loading="lazy"></a>` : "";
+      li.innerHTML = `<button type="button" class="delete-record" data-delete-store="${storeName}" data-record-id="${esc(record.id)}" aria-label="${esc(medicalText("delete"))}">×</button>
+        <h3>${title}</h3>${details}${imageHtml}`;
+      ul.appendChild(li);
+    });
+  }
+
+  async function renderMedicalRecords() {
+    recordImageUrls.forEach((url) => URL.revokeObjectURL(url));
+    recordImageUrls = [];
+    try {
+      const [medicines, tests] = await Promise.all([
+        getMedicalRecords("medicines"), getMedicalRecords("tests"),
+      ]);
+      renderRecordList("#medList", "#medEmpty", medicines, "medicine");
+      renderRecordList("#testList", "#testEmpty", tests, "test");
+    } catch (error) {
+      $("#medicalStatus").textContent = error.message.includes("IndexedDB")
+        ? medicalText("storageError") : medicalText("saveError");
+      $("#medicalStatus").classList.add("err");
+    }
+  }
+
+  document.querySelectorAll("[data-med-lang]").forEach((button) => {
+    button.addEventListener("click", () => {
+      medicalLanguage = button.dataset.medLang;
+      localStorage.setItem("wa3y_med_lang", medicalLanguage);
+      applyMedicalLanguage();
+    });
+  });
+
+  $("#journalTab").addEventListener("click", () => {
+    $("#journalView").hidden = false;
+    $("#medicalView").hidden = true;
+    $("#journalTab").classList.add("on");
+    $("#medicalTab").classList.remove("on");
+  });
+  $("#medicalTab").addEventListener("click", () => {
+    $("#journalView").hidden = true;
+    $("#medicalView").hidden = false;
+    $("#journalTab").classList.remove("on");
+    $("#medicalTab").classList.add("on");
+    applyMedicalLanguage();
+    if (!patientProfileLoaded) loadPatientProfile();
+  });
+
+  const themeToggle = $("#themeToggle");
+  function updateThemeButton() {
+    const dark = document.documentElement.dataset.theme === "dark";
+    themeToggle.textContent = dark ? "☀" : "☾";
+    themeToggle.setAttribute("aria-pressed", String(dark));
+    const key = dark ? "darkOff" : "darkOn";
+    const label = MEDICAL_TEXT[medicalLanguage][key];
+    themeToggle.setAttribute("aria-label", label);
+    themeToggle.title = label;
+  }
+  document.documentElement.dataset.theme = localStorage.getItem("wa3y_theme") === "dark" ? "dark" : "light";
+  updateThemeButton();
+  themeToggle.addEventListener("click", () => {
+    document.documentElement.dataset.theme =
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem("wa3y_theme", document.documentElement.dataset.theme);
+    updateThemeButton();
+  });
+
+  $("#medForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("#saveMed");
+    button.disabled = true;
+    $("#medicalStatus").classList.remove("err");
+    try {
+      const photo = photoFrom($("#medPhoto"));
+      await addMedicalRecord("medicines", {
+        name: $("#medName").value.trim(), photo, dose: $("#medDose").value.trim(),
+        frequency: $("#medFrequency").value.trim(), schedule: $("#medSchedule").value.trim(),
+        start: $("#medStart").value, end: $("#medEnd").value,
+        prescriber: $("#medPrescriber").value.trim(), notes: $("#medNotes").value.trim(),
+      });
+      event.target.reset();
+      $("#medicalStatus").textContent = medicalText("medSaved");
+      await renderMedicalRecords();
+    } catch (error) {
+      const message = error.message === "invalid photo" ? medicalText("photoError")
+        : error.message.includes("IndexedDB") ? medicalText("storageError") : medicalText("saveError");
+      $("#medicalStatus").textContent = message;
+      $("#medicalStatus").classList.add("err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#testForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("#saveTest");
+    button.disabled = true;
+    $("#medicalStatus").classList.remove("err");
+    try {
+      const photo = photoFrom($("#testPhoto"));
+      await addMedicalRecord("tests", {
+        name: $("#testName").value.trim(), date: $("#testDate").value,
+        place: $("#testPlace").value.trim(), result: $("#testResult").value.trim(), photo,
+      });
+      event.target.reset();
+      $("#testDate").value = todayISO();
+      $("#medicalStatus").textContent = medicalText("testSaved");
+      await renderMedicalRecords();
+    } catch (error) {
+      const message = error.message === "invalid photo" ? medicalText("photoError")
+        : error.message.includes("IndexedDB") ? medicalText("storageError") : medicalText("saveError");
+      $("#medicalStatus").textContent = message;
+      $("#medicalStatus").classList.add("err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.querySelectorAll(".record-list").forEach((list) => {
+    list.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-delete-store]");
+      if (!button || !window.confirm(medicalText("confirmDelete"))) return;
+      try {
+        await deleteMedicalRecord(button.dataset.deleteStore, button.dataset.recordId);
+        $("#medicalStatus").classList.remove("err");
+        $("#medicalStatus").textContent = medicalText("delete");
+        await renderMedicalRecords();
+      } catch (error) {
+        $("#medicalStatus").textContent = error.message.includes("IndexedDB")
+          ? medicalText("storageError") : medicalText("saveError");
+        $("#medicalStatus").classList.add("err");
+      }
+    });
+  });
+
+  $("#testDate").value = todayISO();
+  applyMedicalLanguage();
   refresh();
 })();
