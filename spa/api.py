@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analysis, report, safety, synth
+from . import analysis, doctor_llm, report, safety, synth
 from .agent import Agent, make_llm
 from .extraction import extract_entry
 from .memory import MemoryStore
@@ -351,6 +351,13 @@ def doctor_ask(body: AskIn, x_user_id: Optional[str] = Header(None)) -> dict:
     entries = store.get_entries(uid)
     card = _card(uid)
     reply = doctor.ask(body.question, entries, card, treatments.load())
+    # Deterministic first.  A real model may only polish the summary block; every
+    # failure (network, provider, safety, grounding) leaves this reply untouched.
+    if getattr(llm, "name", "mock") != "mock":
+        try:
+            reply = doctor_llm.enhance_reply(body.question, reply, entries, card, llm)
+        except Exception:
+            pass
     reply["blocks"] = [
         {**b, "text": doctor.resolve_tokens(b["text"], entries)} if b.get("text") else b
         for b in reply["blocks"]
