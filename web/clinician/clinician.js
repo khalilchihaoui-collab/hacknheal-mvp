@@ -123,10 +123,10 @@
       card.profile?.diabetes_type ? esc(String(card.profile.diabetes_type).replace("type2", "type 2").replace("type1", "type 1")) : "",
       card.profile?.weight_kg != null ? `${esc(String(card.profile.weight_kg).replace(".", ","))} kg` : "",
     ].filter(Boolean);
-    const treatmentCards = card.treatments.map((t) => `<li class="treatment-item">
+    const treatmentCards = card.treatments.map((treatment) => `<li class="treatment-item">
       <span class="treatment-mark" aria-hidden="true">＋</span>
-      <div><strong>${esc(t.name)}</strong><p>${esc(t.dose_text)} <span>·</span> ${esc(t.frequency_text)}</p>
-        <small>${t("since")} ${esc(t.since)} · ${esc(t.declared_taken_days)}/${esc(t.days_logged)} ${t("daysWithReportedDose")}</small></div>
+      <div><strong>${esc(treatment.name)}</strong><p>${esc(treatment.dose_text)} <span>·</span> ${esc(treatment.frequency_text)}</p>
+        <small>${t("since")} ${esc(treatment.since)} · ${esc(treatment.declared_taken_days)}/${esc(treatment.days_logged)} ${t("daysWithReportedDose")}</small></div>
     </li>`).join("");
     const reported = card.reported.map((r) => `<li class="symptom-chip">
       <span>${esc(r.label)}</span><strong>${esc(r.days)} j</strong>
