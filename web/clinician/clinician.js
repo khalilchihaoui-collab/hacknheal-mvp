@@ -507,10 +507,13 @@
       });
       if (!(thread.thread || []).length) {
         // one deterministic opener, so the screen is never blank
+        const openerQuestion = "Quels sont les motifs rapportés ?";
         const out = await api("/api/doctor/ask", {
           method: "POST",
-          body: JSON.stringify({ question: "Quels sont les motifs rapportés ?" }),
+          body: JSON.stringify({ question: openerQuestion }),
         });
+        $("#thread").appendChild(doctorBubble(displayedQuestion(openerQuestion)));
+        threadMessages.push({ role: "doctor", text: openerQuestion });
         threadMessages.push(out.message);
         addAI(out.message);
       }

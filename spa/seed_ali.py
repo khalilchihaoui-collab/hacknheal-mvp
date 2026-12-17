@@ -142,7 +142,7 @@ def generate(seed: int = 42) -> list[Entry]:
         raw_text = None
         if flare:
             raw_text = rng.choice([
-                "اليوم كنت م exhausted، نمت شوية و بعدها حسيت بروحي مڨطوع",
+                "اليوم كنت متعب برشا، نمت شوية و بعدها حسيت بروحي مڨطوع",
                 "fatigue forte aujourd'hui, j'ai dormi 5 heures seulement",
                 "راسي يوجعني و جسمي كامل يوجعني، ما نجحتش نخدم",
             ])
@@ -241,7 +241,7 @@ def _apply_demo_days(entries: list[Entry]) -> None:
 
 def seed(store: MemoryStore, user_id: str = "demo", seed_value: int = 42) -> int:
     ensure_media()
-    treatments.save(treatments.DEFAULT_PROFILE)
+    treatments.save({**treatments.DEFAULT_PROFILE, "patient_id": user_id}, user_id=user_id)
     store.clear_user(user_id)
     n = store.add_entries(user_id, generate(seed_value))
     store.set_flag(user_id, "2026-10-03", "impossible de sortir du lit")

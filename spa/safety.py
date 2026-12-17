@@ -20,6 +20,13 @@ RED_FLAGS: dict[str, str] = {
     r"(seizure|convuls)": "seizure",
     r"(coughing|vomiting|throwing up) blood|blood in (my )?(stool|vomit)": "bleeding",
     r"(confus\w* and fever|stiff neck and fever|fever (of |over )?(10[3-9]|40|41))": "high fever / confusion",
+    # French and Tunisian Derja urgent signals
+    r"(douleur\s+(?:thoracique|dans\s+la\s+poitrine)|oppression\s+thoracique|وجيعة\s+في\s+صدري|ألم\s+في\s+الصدر)": "chest pain",
+    r"(mal\s+[àa]\s+respirer|essoufflement\s+au\s+repos|détresse\s+respiratoire|ما\s+نجمش\s+نتنفس|ضيق\s+(?:في\s+)?التنفس)": "trouble breathing",
+    r"(perte\s+de\s+connaissance|évanouissement|malaise\s+grave|دوخ(?:ت|ة)\s+و\s*طحت|غبت\s+على\s+الوعي)": "fainting",
+    r"(idées?\s+suicidaires?|me\s+tuer|envie\s+de\s+mourir|نقتل\s+روحي|نحب\s+نموت)": "thoughts of self-harm",
+    r"(crise\s+d'?épilepsie|convulsions?|صرع|تشنجات)": "seizure",
+    r"(vomir\s+du\s+sang|cracher\s+du\s+sang|sang\s+dans\s+les\s+selles|نرجع\s+في\s+الدم)": "bleeding",
 }
 
 CARE_NOTICE = (

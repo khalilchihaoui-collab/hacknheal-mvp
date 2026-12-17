@@ -8,7 +8,7 @@ Jeu de données : **synthétique** (Ali, 47 ans, diabète de type 2, 80 journée
 | 1 | Journal quotidien, texte en derja | **Met** | Saisie + extraction ; texte conservé mot pour mot |
 | 2 | Journal quotidien, voix en derja | **Partial** | Reconnaissance du navigateur (`ar-TN`) ; Whisper derja hors ligne identifié, non branché |
 | 3 | Événement + chaîne de contexte | **Met** | Horodatage, ordre chronologique, 7 types figés |
-| 4 | Cartographie corporelle | **Met (face avant)** | 18 zones tactiles ; pas de vue dorsale |
+| 4 | Cartographie corporelle | **Met** | 38 zones tactiles (face avant et vue dorsale) |
 | 5 | Site d’injection | **Met — contexte seul** | 6 zones enregistrées ; **aucune recommandation** |
 | 6 | Traitements déclarés | **Met** | `dose_text` libre, jamais parsé, jamais recalculé |
 | 7 | Glycémie | **Met** | g/L d’abord, mmol/L entre parenthèses (`× 5,55`) |

@@ -204,7 +204,7 @@ docs/*         independent, but last for the status table
 | Daily log, Derja text | **Met** |
 | Daily log, Derja voice | **Partial** — browser ASR, offline Whisper is the next step |
 | Event + context chain | **Met** |
-| Body map / insulin zones | **Met (face avant)** — 18 zones tactiles, pas de vue arrière |
+| Body map / insulin zones | **Met** — 38 zones tactiles (face avant et vue dorsale) |
 | Declared treatments | **Met** — « déclaré par le patient », never parsed |
 | Clinician card, 3 blocks | **Met** — deterministic, no model |
 | Exact quote + audio playback | **Met** |

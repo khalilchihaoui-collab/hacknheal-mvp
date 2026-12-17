@@ -342,12 +342,12 @@ def suite_memory(llm, rec: Recorder) -> None:
     # M7: memory persists across process restarts (file-backed SQLite)
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "m.db"
-        s1 = MemoryStore(path)
-        s1.add_entries("u", entries)
-        Agent(s1, llm).run("u", "For me a bad day is when fatigue is 8 or more")
-        s2 = MemoryStore(path)
-        res = tool_result(Agent(s2, llm).run("u", q), "find_flare_precursors")
-        rec.add("memory", "persists_across_restart", res["flare_definition"] == "fatigue >= 8")
+        with MemoryStore(path) as s1:
+            s1.add_entries("u", entries)
+            Agent(s1, llm).run("u", "For me a bad day is when fatigue is 8 or more")
+        with MemoryStore(path) as s2:
+            res = tool_result(Agent(s2, llm).run("u", q), "find_flare_precursors")
+            rec.add("memory", "persists_across_restart", res["flare_definition"] == "fatigue >= 8")
 
     # M8: users are isolated (b has its own log; a's preference must not change b's analysis)
     store = MemoryStore(":memory:")

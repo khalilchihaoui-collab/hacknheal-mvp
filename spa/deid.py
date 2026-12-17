@@ -12,11 +12,11 @@ import re
 from typing import Any
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
-_PHONE = re.compile(r"(?<!\d)(?:\+?216[\s.-]?)?\d{8}(?!\d)")
+_PHONE = re.compile(r"(?<!\d)(?:\+?216[\s.-]?)?(?:\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|\d{8})(?!\d)")
 _LONG_DIGITS = re.compile(r"\d{8,}")
 _DOB = re.compile(r"\b(?:0[1-9]|[12]\d|3[01])[/.-](?:0[1-9]|1[0-2])[/.-](?:19|20)\d{2}\b")
 _PATH = re.compile(r"(?:[A-Za-z]:\\[^\s\"']+|/[\w.-]+/[\w./-]+|[\w-]+\.(?:webm|jpg|jpeg|png|wav|mp3|pdf))", re.I)
-_CAP_SEQ = re.compile(r"\b(?:[A-ZÀ-ÖØ-Þ][\w'’-]{1,}(?:\s+|$)){2,}")
+_CAP_SEQ = re.compile(r"\b(?:[A-ZÀ-ÖØ-Þ][\w'’-]{1,}(?:\s+(?=[A-ZÀ-ÖØ-Þ])|\b)){2,}")
 
 # Words that legitimately start a French sentence or label; stripping them would be noise.
 _STOP = {
@@ -43,6 +43,10 @@ def _scrub_text(text: str, retained: list[str]) -> str:
     text = _PATH.sub("[fichier retiré]", text)
     if text != before:
         retained.append("un chemin ou nom de fichier")
+    before = text
+    text = _PHONE.sub("[téléphone retiré]", text)
+    if text != before:
+        retained.append("un numéro de téléphone")
     before = text
     text = _LONG_DIGITS.sub("[numéro retiré]", text)
     if text != before:
@@ -80,11 +84,21 @@ def scrub(payload: dict[str, Any]) -> dict[str, Any]:
         for e in sent["entries"]:
             row = {k: v for k, v in e.items() if k not in ("attachments", "raw_text")}
             if isinstance(row.get("events"), list):
-                row["events"] = [{k: v for k, v in ev.items() if k != "attachment_id"}
-                                 for ev in row["events"]]
+                row["events"] = [
+                    {
+                        k: (_scrub_text(v, retained) if k == "detail" and isinstance(v, str) else v)
+                        for k, v in ev.items() if k != "attachment_id"
+                    }
+                    for ev in row["events"]
+                ]
             if isinstance(row.get("meals"), list):
-                row["meals"] = [{k: v for k, v in m.items() if k != "attachment_id"}
-                                for m in row["meals"]]
+                row["meals"] = [
+                    {
+                        k: (_scrub_text(v, retained) if k == "description" and isinstance(v, str) else v)
+                        for k, v in m.items() if k != "attachment_id"
+                    }
+                    for m in row["meals"]
+                ]
             rows.append(row)
         sent["entries"] = rows
         retained.append(f"{len(rows)} lignes structurées (sans le texte brut)")
@@ -100,6 +114,12 @@ def scrub(payload: dict[str, Any]) -> dict[str, Any]:
         card = dict(sent["card"])
         if card.pop("patient", None) is not None:
             retained.append("le nom du patient (dans la carte)")
+        card.pop("display_name", None)
+        if isinstance(card.get("flags"), list):
+            card["flags"] = [
+                {**f, "note": _scrub_text(f.get("note", ""), retained)} if isinstance(f, dict) else f
+                for f in card["flags"]
+            ]
         sent["card"] = card
 
     for key in ("meals",):

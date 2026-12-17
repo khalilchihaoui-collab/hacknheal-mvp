@@ -19,8 +19,23 @@ from typing import Any, Iterable
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def profile_path() -> Path:
-    return Path(os.environ.get("SPA_PROFILE_PATH", str(ROOT / "data" / "profile.json")))
+def _safe_uid(user_id: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9_-]", "", (user_id or "demo").strip())[:64]
+    return clean or "demo"
+
+
+def profile_path(user_id: str = "demo") -> Path:
+    uid = _safe_uid(user_id)
+    override = os.environ.get("SPA_PROFILE_PATH")
+    if override:
+        p = Path(override)
+        return p if uid == "demo" else p.parent / f"{p.stem}_{uid}{p.suffix}"
+    target = ROOT / "data" / "profiles" / f"{uid}.json"
+    if uid == "demo" and not target.exists():
+        legacy = ROOT / "data" / "profile.json"
+        if legacy.exists():
+            return legacy
+    return target
 
 
 DEFAULT_PROFILE: dict[str, Any] = {
@@ -46,17 +61,23 @@ DEFAULT_PROFILE: dict[str, Any] = {
 _SINCE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
-def load() -> dict[str, Any]:
-    p = profile_path()
+def load(user_id: str = "demo") -> dict[str, Any]:
+    p = profile_path(user_id)
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        save(DEFAULT_PROFILE)
-        return json.loads(json.dumps(DEFAULT_PROFILE))
+        uid = _safe_uid(user_id)
+        initial = json.loads(json.dumps(DEFAULT_PROFILE))
+        if uid != "demo":
+            initial["patient_id"] = uid
+            initial["display_name"] = ""
+            initial["treatments"] = []
+        save(initial, user_id=uid)
+        return initial
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def save(profile: dict[str, Any]) -> dict[str, Any]:
-    p = profile_path()
+def save(profile: dict[str, Any], user_id: str = "demo") -> dict[str, Any]:
+    p = profile_path(user_id)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
     return profile
@@ -110,8 +131,8 @@ def declared_days(entries: Iterable[Any], treatment: dict[str, Any]) -> int:
     return n
 
 
-def treatments_for_card(entries: list[Any]) -> list[dict[str, Any]]:
-    prof = load()
+def treatments_for_card(entries: list[Any], user_id: str = "demo") -> list[dict[str, Any]]:
+    prof = load(user_id)
     days_logged = len(entries)
     out = []
     for t in prof.get("treatments", []):

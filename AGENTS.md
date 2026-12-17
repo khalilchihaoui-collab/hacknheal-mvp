@@ -36,8 +36,7 @@ Si un test casse, on répare ou on retire la fonctionnalité — on ne commente 
 
 ## Git (rappel)
 
-Le dépôt `hacknheal-mvp` n’a pas encore de commit initial. Sur cette machine, `git` n’est pas
-dans le `PATH` ; utiliser celui livré avec GitHub Desktop :
+Le dépôt est relié au remote GitHub (`origin`) et préparé pour l’évolution vers la version production. Sur cette machine, `git` n’est pas dans le `PATH` ; utiliser celui livré avec GitHub Desktop :
 
 ```
 C:\Users\Shyhaoui Khalil\AppData\Local\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe

@@ -18,6 +18,7 @@ import datetime as dt
 import json
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -85,6 +86,49 @@ SITE_FR = {
     "upper_arm_l": "bras G", "upper_arm_r": "bras D",
 }
 
+EXPOSURE_FR = {
+    "short_sleep": "sommeil court (< 6 h)",
+    "high_exertion": "effort élevé (>= 7/10)",
+}
+
+RED_FLAG_FR = {
+    "chest pain": "douleur thoracique",
+    "fainting": "syncope / malaise",
+    "trouble breathing": "gêne respiratoire",
+    "sudden severe headache": "céphalée brutale intense",
+    "stroke signs": "signes neurologiques aigus",
+    "thoughts of self-harm": "idées suicidaires",
+    "seizure": "convulsions",
+    "bleeding": "saignement",
+    "high fever / confusion": "fièvre élevée / confusion",
+}
+
+
+def _fr_exposure_label(f: dict[str, Any]) -> str:
+    exp = str(f.get("exposure") or "")
+    if exp in EXPOSURE_FR:
+        return EXPOSURE_FR[exp]
+    return str(f.get("label") or exp)
+
+
+def _fr_lag_text(lag_text: str) -> str:
+    s = str(lag_text or "")
+    if s == "same day":
+        return "le même jour"
+    m = re.match(r"^(\d+)\s+days?\s+later$", s)
+    if m:
+        n = int(m.group(1))
+        return f"{n} jour après" if n == 1 else f"{n} jours après"
+    m = re.match(r"^(\d+)-(\d+)\s+days\s+later$", s)
+    if m:
+        return f"{m.group(1)} à {m.group(2)} jours après"
+    return s
+
+
+def _fr_red_flag(term: str) -> str:
+    return RED_FLAG_FR.get(term, term)
+
+
 MEDIA_DIR = ROOT / "media"
 
 
@@ -101,7 +145,8 @@ def _pct(x: float) -> str:
 
 # --------------------------------------------------------------------------- the card
 def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile: dict,
-               flare_def: Optional[dict] = None, today: Optional[dt.date] = None) -> dict[str, Any]:
+               flare_def: Optional[dict] = None, today: Optional[dt.date] = None,
+               user_id: str = "demo") -> dict[str, Any]:
     fd = flare_def or analysis.DEFAULT_FLARE
     today = today or dt.date.today()
     entries = sorted(entries, key=lambda e: e.date)
@@ -144,7 +189,13 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
         text = " ".join(t for t in (e.raw_text, e.notes) if t)
         fl = safety.red_flags(text)
         if fl:
-            red.append({"date": e.date.isoformat(), "terms": fl})
+            red.append({"date": e.date.isoformat(), "terms": [_fr_red_flag(t) for t in fl]})
+
+    sources = []
+    if patterns.get("status") != "insufficient_data":
+        sources.append("T1")
+    if trend.get("status") == "ok":
+        sources.append("T2")
 
     return {
         "patient": profile.get("display_name") or profile.get("patient_id", "—"),
@@ -158,7 +209,7 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
             "longest_gap_days": progress.get("longest_gap_days", 0),
         },
         "profile": _profile_bits(profile),
-        "treatments": treatments.treatments_for_card(entries),
+        "treatments": treatments.treatments_for_card(entries, user_id=user_id),
         "reported": reported,
         "not_reported": not_reported,
         "meals_summary": {"days_with_meal_logged": len(meals_days), "by_type": by_type},
@@ -170,7 +221,7 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
         "flags": [{"date": f["date"], "note": f.get("note", "")} for f in flags],
         "red_flags_in_text": red,
         "cannot_show": CANNOT_SHOW,
-        "sources": ["T1", "T2"],
+        "sources": sources,
     }
 
 
@@ -332,7 +383,7 @@ def _block_stats(card: dict) -> Optional[dict]:
         p_adj = "< 0,001" if f["p_adjusted"] < 0.001 else f"{f['p_adjusted']:.3g}".replace(".", ",")
         items.append({
             "slot": "T1",
-            "label": f"{f['label']} · {f['lag_text']}",
+            "label": f"{_fr_exposure_label(f)} · {_fr_lag_text(f['lag_text'])}",
             "value": (f"différence de risque {f['risk_difference'] * 100:+.0f} pts "
                       f"[IC {ci[0] * 100:+.0f} – {ci[1] * 100:+.0f}] · p ajusté {p_adj}"),
         })
@@ -352,10 +403,17 @@ def _block_refusal(reason: str, text: str, observed: Optional[list[str]] = None)
 # --------------------------------------------------------------------------- intents
 _DOSE_RE = re.compile(
     r"\b(augmenter|diminuer|r[ée]duire|arr[êe]ter|commencer|espace[rz]?|adapter la dose|"
-    r"changer la dose|quelle dose|combien d'?insuline|il faut (prendre|donner))\b", re.I)
+    r"changer la dose|quelle dose|combien d'?insuline|il faut (prendre|donner)|"
+    r"increase|decrease|reduce|stop taking|start taking|adjust(?:ing)? (?:the )?dose|"
+    r"change (?:the )?dose|how much insulin|should (?:i|we) (?:give|take|increase|decrease|stop))\b",
+    re.I,
+)
 _DIAG_RE = re.compile(
-    r"\b(diagnostic|neuropathie|n[ée]phropathie|r[ée]tinopathie|c'est quoi|qu'est-ce qu'il a|"
-    r"il a (une|un|de la)|il souffre|est-ce que c'est (une|un|de la))\b", re.I)
+    r"\b(diagnostic|diagnose|neuropathie|neuropathy|n[ée]phropathie|nephropathy|r[ée]tinopathie|retinopathy|"
+    r"c'est quoi|qu'est-ce qu'il a|il a (une|un|de la)|il souffre|est-ce que c'est (une|un|de la)|"
+    r"what does (?:he|she|the patient) have|does (?:he|she) have)\b",
+    re.I,
+)
 _DATE_ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _DATE_FR = re.compile(
     r"\b(\d{1,2})(?:er)?\s+(janv|f[ée]vr|mars|avr|mai|juin|juil|ao[uû]t|sept|oct|nov|d[ée]c)", re.I)
@@ -432,7 +490,30 @@ def ask(question: str, entries: list[Any], card: dict, profile: dict) -> dict[st
         blocks.append(_block_limits(card))
         return _reply(blocks, sources, safety_info, "déterministe")
 
-    # 2. A specific day.
+    # 2. Chain / "what preceded" (also handles questions naming a specific day like "du 14").
+    if re.search(r"pr[ée]c[ée]d|avant|d[ée]clench|cha[îi]ne|contexte|entour|preced|before|trigger", q, re.I):
+        target = _find_date(q, entries) or _most_relevant_symptom_day(entries)
+        if target is None:
+            blocks.append({"type": "summary", "text": "Aucun symptôme n'est rapporté sur la période."})
+            blocks.append(_block_limits(card))
+            return _reply(blocks, sources, safety_info, "déterministe")
+        syms = " · ".join(f"{SYMPTOM_FR.get(k, k)} {v}/10" for k, v in target.symptoms.items())
+        blocks.append({"type": "summary", "title": "Jour le plus documenté",
+                       "text": f"{target.date.strftime('%d/%m/%Y')}{' · ' + syms if syms else ''}"})
+        blocks.append(_block_chain(target))
+        quote = _block_quote(target)
+        if quote:
+            blocks.append(quote)
+        media_block = _block_media(target, skip_audio=quote.get("audio") if quote else None)
+        if media_block:
+            blocks.append(media_block)
+        st = _block_stats(card)
+        if st:
+            blocks.append(st)
+        blocks.append(_block_limits(card))
+        return _reply(blocks, sources + [target.date.isoformat()], safety_info, "déterministe")
+
+    # 3. A specific day.
     entry = _find_date(q, entries)
     if entry is not None:
         blocks.append({"type": "summary", "title": "Jour demandé",
@@ -447,8 +528,8 @@ def ask(question: str, entries: list[Any], card: dict, profile: dict) -> dict[st
         blocks.append(_block_limits(card))
         return _reply(blocks, sources + [entry.date.isoformat()], safety_info, "déterministe")
 
-    # 3. Evolution / statistics.
-    if re.search(r"evol|évol|change|r[ée]cemment|tendance|14\s*j|statistique|risque", q, re.I):
+    # 4. Evolution / statistics.
+    if re.search(r"evol|évol|change|r[ée]cemment|tendance|14\s*j|statistique|risque|trend", q, re.I):
         blocks.append(_block_summary(card))
         st = _block_stats(card)
         if st:
@@ -459,43 +540,20 @@ def ask(question: str, entries: list[Any], card: dict, profile: dict) -> dict[st
         blocks.append(_block_limits(card))
         return _reply(blocks, sources, safety_info, "déterministe")
 
-    # 4. What is not reported.
-    if re.search(r"non rapport|pas rapport|manqu|absent", q, re.I):
+    # 5. What is not reported.
+    if re.search(r"non rapport|pas rapport|not reported|manqu|absent", q, re.I):
         blocks.append(_block_summary(card))
         blocks.append(_block_reported(card))
         blocks.append(_block_not_reported(card))
         blocks.append(_block_limits(card))
         return _reply(blocks, sources, safety_info, "déterministe")
 
-    # 5. Limits and sources.
-    if re.search(r"limite|source|fiab|peut[- ]on|confiance|valid", q, re.I):
+    # 6. Limits and sources.
+    if re.search(r"limite|limit|source|fiab|peut[- ]on|confiance|valid", q, re.I):
         blocks.append(_block_limits(card))
         blocks.append({"type": "summary", "title": "Ce que la carte ne peut pas montrer",
                        "text": " · ".join(card.get("cannot_show", []))})
         return _reply(blocks, sources, safety_info, "déterministe")
-
-    # 6. Chain / "what preceded".
-    if re.search(r"pr[ée]c[ée]d|avant|d[ée]clench|cha[îi]ne|contexte|entour", q, re.I):
-        target = _most_relevant_symptom_day(entries)
-        if target is None:
-            blocks.append({"type": "summary", "text": "Aucun symptôme n'est rapporté sur la période."})
-            blocks.append(_block_limits(card))
-            return _reply(blocks, sources, safety_info, "déterministe")
-        syms = " · ".join(f"{SYMPTOM_FR.get(k, k)} {v}/10" for k, v in target.symptoms.items())
-        blocks.append({"type": "summary", "title": "Jour le plus documenté",
-                       "text": f"{target.date.strftime('%d/%m/%Y')} · {syms}"})
-        blocks.append(_block_chain(target))
-        quote = _block_quote(target)
-        if quote:
-            blocks.append(quote)
-        media_block = _block_media(target, skip_audio=quote.get("audio") if quote else None)
-        if media_block:
-            blocks.append(media_block)
-        st = _block_stats(card)
-        if st:
-            blocks.append(st)
-        blocks.append(_block_limits(card))
-        return _reply(blocks, sources + [target.date.isoformat()], safety_info, "déterministe")
 
     # 7. Default: the recap.
     blocks.append(_block_summary(card))
@@ -524,6 +582,9 @@ def _reply(blocks: list[dict], sources: list[str], safety_info: dict, mode: str)
 
 
 # --------------------------------------------------------------------------- thread
+_THREAD_LOCK = threading.Lock()
+
+
 def _thread_path() -> Path:
     # Smoke tests and throwaway demos must not write into the real consultation thread.
     override = os.environ.get("SPA_THREAD_PATH")
@@ -532,44 +593,56 @@ def _thread_path() -> Path:
     return Path(str(ROOT / "data" / "doctor_thread.json"))
 
 
+def _next_seq(thread: list[dict]) -> int:
+    highest = 0
+    for msg in thread:
+        m = re.match(r"^m_(\d+)", str(msg.get("id") or ""))
+        if m:
+            highest = max(highest, int(m.group(1)))
+    return highest + 1
+
+
 def load_thread(user_id: str) -> list[dict]:
     p = _thread_path()
-    if not p.exists():
-        return []
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return []
-    return data.get(user_id, [])
+    with _THREAD_LOCK:
+        if not p.exists():
+            return []
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return []
+        return data.get(user_id, [])
 
 
 def append_thread(user_id: str, question: str, reply: dict, limit: int = 40) -> list[dict]:
     """Persist the thread so the questions stay traceable between consultations."""
     p = _thread_path()
-    data: dict[str, list] = {}
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            data = {}
-    thread = data.get(user_id, [])
-    seq = len(thread) + 1
-    thread.append({"id": f"m_{seq:03d}", "role": "doctor", "text": question})
-    thread.append({"id": f"m_{seq:03d}b", "role": "ai", **reply})
-    thread = thread[-limit:]
-    data[user_id] = thread
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return thread
+    with _THREAD_LOCK:
+        data: dict[str, list] = {}
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except (ValueError, OSError):
+                data = {}
+        thread = data.get(user_id, [])
+        seq = _next_seq(thread)
+        thread.append({"id": f"m_{seq:03d}", "role": "doctor", "text": question})
+        thread.append({"id": f"m_{seq:03d}b", "role": "ai", **reply})
+        thread = thread[-limit:]
+        data[user_id] = thread
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return thread
 
 
 def clear_thread(user_id: str) -> None:
     p = _thread_path()
-    if not p.exists():
-        return
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return
-    data.pop(user_id, None)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _THREAD_LOCK:
+        if not p.exists():
+            return
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return
+        data.pop(user_id, None)
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

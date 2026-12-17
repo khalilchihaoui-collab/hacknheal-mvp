@@ -28,6 +28,7 @@ from .models import Entry, FactCategory
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+MEDIA_ROOT = (ROOT / "media").resolve()
 
 PUBLIC_DEMO = os.environ.get("SPA_PUBLIC_DEMO", "").lower() in ("1", "true", "yes")
 PURGE_HOURS = float(os.environ.get("SPA_PURGE_HOURS", "24"))
@@ -159,6 +160,10 @@ def add_entry(body: LogIn, x_user_id: Optional[str] = Header(None)) -> dict:
     uid = _uid(x_user_id)
     if body.entry is not None:
         entry, meta = body.entry, {"backend": "structured"}
+        for a in entry.attachments or []:
+            raw_ref = str(a.get("local_ref") or "").strip()
+            if raw_ref and not (ROOT / raw_ref).resolve().is_relative_to(MEDIA_ROOT):
+                raise HTTPException(422, "invalid attachment path")
     elif body.text:
         entries = store.get_entries(uid)
         default_date = (entries[-1].date + dt.timedelta(days=1)) if entries else dt.date.today()
@@ -289,7 +294,7 @@ class TreatmentsIn(BaseModel):
 def _card(uid: str) -> dict:
     fd, _ = agent._flare_def(uid)
     return doctor.build_card(
-        store.get_entries(uid), store.facts(uid), store.flags(uid), treatments.load(), fd
+        store.get_entries(uid), store.facts(uid), store.flags(uid), treatments.load(uid), fd, user_id=uid
     )
 
 
@@ -303,33 +308,35 @@ def brand() -> dict:
 
 
 @app.get("/api/profile")
-def get_profile() -> dict:
-    return treatments.load()
+def get_profile(x_user_id: Optional[str] = Header(None)) -> dict:
+    return treatments.load(_uid(x_user_id))
 
 
 @app.put("/api/profile")
-def put_profile(body: dict[str, Any]) -> dict:
-    prof = treatments.load()
+def put_profile(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> dict:
+    uid = _uid(x_user_id)
+    prof = treatments.load(uid)
     prof.update({k: v for k, v in body.items() if k in ("display_name", "age", "diabetes_type",
                                                         "weight_kg", "height_cm", "region")})
-    return treatments.save(prof)
+    return treatments.save(prof, uid)
 
 
 @app.get("/api/treatments")
-def get_treatments() -> dict:
-    prof = treatments.load()
+def get_treatments(x_user_id: Optional[str] = Header(None)) -> dict:
+    prof = treatments.load(_uid(x_user_id))
     return {"treatments": prof.get("treatments", [])}
 
 
 @app.put("/api/treatments")
-def put_treatments(body: TreatmentsIn) -> dict:
+def put_treatments(body: TreatmentsIn, x_user_id: Optional[str] = Header(None)) -> dict:
     try:
         clean = treatments.validate_treatments(body.treatments)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    prof = treatments.load()
+    uid = _uid(x_user_id)
+    prof = treatments.load(uid)
     prof["treatments"] = clean
-    treatments.save(prof)
+    treatments.save(prof, uid)
     return {"treatments": clean}
 
 
@@ -350,7 +357,7 @@ def doctor_ask(body: AskIn, x_user_id: Optional[str] = Header(None)) -> dict:
     uid = _uid(x_user_id)
     entries = store.get_entries(uid)
     card = _card(uid)
-    reply = doctor.ask(body.question, entries, card, treatments.load())
+    reply = doctor.ask(body.question, entries, card, treatments.load(uid))
     # Deterministic first.  A real model may only polish the summary block; every
     # failure (network, provider, safety, grounding) leaves this reply untouched.
     if getattr(llm, "name", "mock") != "mock":
@@ -388,8 +395,11 @@ def media(attachment_id: str, x_user_id: Optional[str] = Header(None)) -> FileRe
     for e in store.get_entries(_uid(x_user_id)):
         for a in e.attachments or []:
             if str(a.get("id")) == attachment_id:
-                p = ROOT / str(a.get("local_ref") or "")
-                if not p.exists():
+                raw_ref = str(a.get("local_ref") or "").strip()
+                if not raw_ref:
+                    raise HTTPException(404, "média indisponible")
+                p = (ROOT / raw_ref).resolve()
+                if not p.is_relative_to(MEDIA_ROOT) or not p.is_file():
                     raise HTTPException(404, "média indisponible")
                 return FileResponse(p, media_type=a.get("mime") or "application/octet-stream")
     raise HTTPException(404, "média indisponible")
@@ -413,9 +423,28 @@ def deid_preview(x_user_id: Optional[str] = Header(None)) -> dict:
         "raw_text": recent[-1].raw_text if recent and recent[-1].raw_text else "",
         "attachments": [a for e in recent for a in (e.attachments or [])],
         "meals": [m for e in recent for m in (e.meals or [])],
-        "treatments": treatments.load().get("treatments", []),
+        "treatments": treatments.load(uid).get("treatments", []),
     }
     return deid.scrub(payload)
+
+
+_EVENT_SYMPTOM_MAP = (
+    (re.compile(r"vertig|dizz|دوخة|دايخ", re.I), "dizziness"),
+    (re.compile(r"fatigu|tired|exhaust|تعب|عيا|مڨطوع", re.I), "fatigue"),
+    (re.compile(r"maux de t[êe]te|headache|migraine|t[êe]te|راس|راسي", re.I), "headache"),
+    (re.compile(r"brouillard|brain.?fog|fog|تشويش|تركيز", re.I), "brain_fog"),
+    (re.compile(r"naus[ée]|nausea|غثيان|تقي", re.I), "nausea"),
+    (re.compile(r"soif|thirst|عطش", re.I), "thirst"),
+    (re.compile(r"vision|flou|blur|شوفة|عيني", re.I), "blurred_vision"),
+    (re.compile(r"picotement|tingl|pied|تنميل|ساق", re.I), "tingling_feet"),
+)
+
+
+def _event_symptom_key(detail: str) -> str:
+    for rx, canonical in _EVENT_SYMPTOM_MAP:
+        if rx.search(detail):
+            return canonical
+    return "pain"
 
 
 @app.post("/api/events")
@@ -431,12 +460,33 @@ def add_event(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> 
     entry = entries.get(day)
     if entry is None:
         entry = Entry(date=day)
+
+    ev_type = str(body.get("type") or "autre")[:32]
+    detail = str(body.get("detail") or "")[:200]
+    severity = body.get("severity")
+    if severity is not None:
+        try:
+            severity = int(severity)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, "severity must be an integer 0-10") from exc
+        if not 0 <= severity <= 10:
+            raise HTTPException(422, "severity must be 0-10")
+
+    value_g_l = body.get("value_g_l")
+    if value_g_l is not None:
+        try:
+            value_g_l = float(value_g_l)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, "value_g_l must be numeric") from exc
+        if not 0 <= value_g_l <= 10:
+            raise HTTPException(422, "value_g_l must be 0-10")
+
     event = {
         "time": str(body.get("time") or "")[:5],
-        "type": str(body.get("type") or "autre"),
-        "detail": str(body.get("detail") or "")[:200],
-        "severity": body.get("severity"),
-        "value_g_l": body.get("value_g_l"),
+        "type": ev_type,
+        "detail": detail,
+        "severity": severity,
+        "value_g_l": value_g_l,
         "attachment_id": body.get("attachment_id"),
         "site": body.get("site"),
         "regions": [str(r)[:24] for r in (body.get("regions") or []) if isinstance(r, str)][:38],
@@ -444,6 +494,38 @@ def add_event(body: dict[str, Any], x_user_id: Optional[str] = Header(None)) -> 
     entry.events = sorted([*entry.events, event], key=lambda e: e.get("time") or "99:99")
     if event["regions"]:
         entry.body_regions = sorted({*entry.body_regions, *event["regions"]})
+
+    # Sync structured Entry summary fields so card, analysis and report reflect quick-adds.
+    if ev_type == "symptome" and severity is not None:
+        sym_key = _event_symptom_key(detail)
+        entry.symptoms[sym_key] = max(severity, int(entry.symptoms.get(sym_key, 0)))
+    elif ev_type == "glycemie" and value_g_l is not None:
+        entry.glycemie_g_l = value_g_l
+    elif ev_type == "insuline":
+        prof = treatments.load(uid)
+        insulin_tx = next(
+            (tx for tx in prof.get("treatments", [])
+             if tx.get("active", True) and ("insulin" in str(tx.get("name", "")).lower() or tx.get("route") == "injection")),
+            None,
+        )
+        tid = str(body.get("treatment_id") or (insulin_tx.get("id") if insulin_tx else "insuline"))
+        entry.meds_taken = [*entry.meds_taken, {"treatment_id": tid, "time": event["time"], "declared": True}]
+        if event.get("site"):
+            entry.insulin_site = str(event["site"])[:40]
+        med_name = str(insulin_tx.get("name") if insulin_tx else "insuline").lower()
+        if med_name not in entry.meds:
+            entry.meds = sorted({*entry.meds, med_name})
+    elif ev_type == "repas" and detail:
+        entry.meals = [
+            *entry.meals,
+            {
+                "time": event["time"],
+                "type": str(body.get("meal_type") or "autre")[:32],
+                "description": detail,
+                "attachment_id": event.get("attachment_id"),
+            },
+        ]
+
     store.upsert_entry(uid, entry)
     return {"entry": entry.model_dump(mode="json")}
 

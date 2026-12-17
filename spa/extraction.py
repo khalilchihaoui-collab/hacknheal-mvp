@@ -101,6 +101,43 @@ def rule_extract(text: str) -> ExtractedEntry:
             canon = MED_ALIASES.get(med, med)
             if canon not in meds and not any(canon in x for x in meds):
                 meds.append(canon)
+
+    # French and Tunisian Derja fallback patterns (never override already-extracted English values).
+    fr_derja_symptoms = (
+        (r"\b(?:vertiges?|étourdissement)\b|دوخة|دايخ", "dizziness", 5),
+        (r"\bfatigue\s+(?:forte|sévère|intense|extrême)\b|تعبان|متعب|مڨطوع|عيان", "fatigue", 7),
+        (r"\bmaux?\s+de\s+tête\b|راسي\s+يوجع", "headache", 6),
+        (r"\bbrouillard\s+mental\b|تشويش|ما\s+نجمش\s+نركز", "brain_fog", 6),
+        (r"\bnausée\w*\b|غثيان", "nausea", 5),
+        (r"\bdouleur\w*\b|يوجعني|وجيعة", "pain", 6),
+    )
+    for rx, sym_name, default_sev in fr_derja_symptoms:
+        if sym_name not in symptoms and re.search(rx, t):
+            symptoms[sym_name] = default_sev
+
+    if sleep is None:
+        m_fr = re.search(r"\b(?:dormi|sommeil(?:\s+de)?)\s*(?:environ|seulement|:)?\s*(\d+(?:[.,]\d+)?)\s*(?:h|heures?)\b", t)
+        m_ar = re.search(r"(?:نمت|رقدت)\s*(\d+(?:[.,]\d+)?)\s*(?:ساعة|سوايع|ساعات)", t)
+        m_sleep = m_fr or m_ar
+        if m_sleep:
+            sleep = float(m_sleep.group(1).replace(",", "."))
+
+    if exertion is None:
+        if re.search(r"نجري|\bcourse\b", t):
+            exertion = 7
+        elif re.search(r"مشيت|\bmarche\b", t):
+            exertion = 4
+        elif re.search(r"ما\s+قدرتش\s+نخرج\s+من\s+الفراش|alité", t):
+            exertion = 1
+
+    for rx, med_name in (
+        (r"\binsuline(?:\s+glargine)?\b|[أإ]نسولين", "insuline"),
+        (r"\bmetformine\b|ميتفورمين", "metformine"),
+        (r"\bamlodipine\b", "amlodipine"),
+    ):
+        if re.search(rx, t) and med_name not in meds:
+            meds.append(med_name)
+
     return ExtractedEntry(symptoms=symptoms, sleep_hours=sleep, exertion=exertion, foods=foods, meds=meds,
                           notes=text.strip()[:500])
 

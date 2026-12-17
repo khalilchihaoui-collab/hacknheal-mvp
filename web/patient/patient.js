@@ -171,10 +171,10 @@
       const today = todayISO();
       const todayEntry = entries.find((e) => e.date === today) || null;
       const journalPhotos = await getJournalPhotos(today);
-      const entry = todayEntry || (journalPhotos.length ? null : entries[entries.length - 1] || null);
+      const entry = todayEntry;
       const reportTimes = entry ? await getEventReportTimes(entry.date) : [];
       renderTimeline(entry, reportTimes, journalPhotos);
-      if (!entries.length && !journalPhotos.length) {
+      if (!entry && !journalPhotos.length) {
         $("#status").textContent = t("noDataToday");
       }
     } catch (e) {
@@ -730,18 +730,18 @@
         </div>
         <div class="row"><button class="primary" id="ok">${t("add")}</button><button class="ghost" data-close>${t("close")}</button></div>`,
         () => {
-          let t = "dejeuner";
+          let mealType = "dejeuner";
           $("#mealType").addEventListener("click", (ev) => {
             const b2 = ev.target.closest("[data-t]");
             if (!b2) return;
-            t = b2.dataset.t;
+            mealType = b2.dataset.t;
             [...$("#mealType").children].forEach((c) => c.classList.toggle("on", c === b2));
           });
           $("#mealType").children[1].classList.add("on");
           $("#ok").addEventListener("click", () => {
             const d = $("#meal").value.trim();
             if (!d) { $("#meal").focus(); return; }
-            postEvent({ time: nowHM(), type: "repas", detail: d });
+            postEvent({ time: nowHM(), type: "repas", meal_type: mealType, detail: d });
           });
         });
       return;
@@ -973,7 +973,7 @@
       return records.filter((record) => record.uid === UID && record.date === date)
         .sort((a, b) => String(a.recordedAt).localeCompare(String(b.recordedAt)));
     } catch (error) {
-      $("#status").textContent = `وقت التدوين في المتصفح موش متاح: ${error.message}`;
+      $("#status").textContent = `${t("localTimeUnavailable")} (${error.message})`;
       $("#status").classList.add("err");
       return [];
     }
