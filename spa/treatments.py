@@ -48,6 +48,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "region": "gabes",
     "language": "ar-TN",
     "flare_definition": "fatigue >= 6",
+    "allergies_text": "",
     "treatments": [
         {"id": "t1", "name": "Metformine", "dose_text": "1000 mg", "frequency_text": "2 fois par jour",
          "route": "oral", "since": "2019-03", "prescribed_by": "médecin traitant", "active": True},
@@ -61,23 +62,120 @@ DEFAULT_PROFILE: dict[str, Any] = {
 _SINCE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
-def load(user_id: str = "demo") -> dict[str, Any]:
-    p = profile_path(user_id)
+def _empty_profile(uid: str) -> dict[str, Any]:
+    if uid == "demo":
+        return json.loads(json.dumps(DEFAULT_PROFILE))
+    return {
+        "patient_id": uid,
+        "display_name": "",
+        "age": None,
+        "diabetes_type": "",
+        "weight_kg": None,
+        "height_cm": None,
+        "region": "",
+        "language": "ar-TN",
+        "flare_definition": "fatigue >= 6",
+        "allergies_text": "",
+        "treatments": [],
+    }
+
+
+def load(user_id: str = "demo", db: Any = None) -> dict[str, Any]:
+    uid = _safe_uid(user_id)
+    if db is not None:
+        with db._lock:
+            row = db._conn.execute(
+                "SELECT * FROM patient_profiles WHERE patient_id=?", (uid,)
+            ).fetchone()
+            tx_rows = db._conn.execute(
+                "SELECT id, name, dose_text, frequency_text, route, since, prescribed_by, active "
+                "FROM patient_treatments WHERE patient_id=? ORDER BY sort_order, id",
+                (uid,),
+            ).fetchall()
+        if row is not None:
+            prof = {
+                "patient_id": row["patient_id"],
+                "display_name": row["display_name"],
+                "age": row["age"],
+                "diabetes_type": row["diabetes_type"],
+                "weight_kg": row["weight_kg"],
+                "height_cm": row["height_cm"],
+                "region": row["region"],
+                "language": row["language"],
+                "flare_definition": row["flare_definition"],
+                "allergies_text": row["allergies_text"],
+                "treatments": [dict(t) | {"active": bool(t["active"])} for t in tx_rows],
+            }
+            return prof
+        initial = _empty_profile(uid)
+        save(initial, user_id=uid, db=db)
+        return initial
+
+    p = profile_path(uid)
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
-        uid = _safe_uid(user_id)
-        initial = json.loads(json.dumps(DEFAULT_PROFILE))
-        if uid != "demo":
-            initial["patient_id"] = uid
-            initial["display_name"] = ""
-            initial["treatments"] = []
+        initial = _empty_profile(uid)
         save(initial, user_id=uid)
         return initial
-    return json.loads(p.read_text(encoding="utf-8"))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data.setdefault("allergies_text", "")
+    return data
 
 
-def save(profile: dict[str, Any], user_id: str = "demo") -> dict[str, Any]:
-    p = profile_path(user_id)
+def save(profile: dict[str, Any], user_id: str = "demo", db: Any = None) -> dict[str, Any]:
+    uid = _safe_uid(user_id)
+    if db is not None:
+        from .db import utc_now_iso
+
+        now = utc_now_iso()
+        with db._lock:
+            db._conn.execute(
+                "INSERT INTO patient_profiles(patient_id, display_name, age, diabetes_type, weight_kg, height_cm, "
+                "region, language, flare_definition, allergies_text, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(patient_id) DO UPDATE SET "
+                "display_name=excluded.display_name, age=excluded.age, diabetes_type=excluded.diabetes_type, "
+                "weight_kg=excluded.weight_kg, height_cm=excluded.height_cm, region=excluded.region, "
+                "language=excluded.language, flare_definition=excluded.flare_definition, "
+                "allergies_text=excluded.allergies_text, updated_at=excluded.updated_at",
+                (
+                    uid,
+                    str(profile.get("display_name") or ""),
+                    profile.get("age"),
+                    profile.get("diabetes_type") or "",
+                    profile.get("weight_kg"),
+                    profile.get("height_cm"),
+                    str(profile.get("region") or ""),
+                    str(profile.get("language") or "ar-TN"),
+                    str(profile.get("flare_definition") or "fatigue >= 6"),
+                    str(profile.get("allergies_text") or ""),
+                    now,
+                ),
+            )
+            if "treatments" in profile:
+                db._conn.execute("DELETE FROM patient_treatments WHERE patient_id=?", (uid,))
+                for idx, t in enumerate(profile.get("treatments") or []):
+                    db._conn.execute(
+                        "INSERT INTO patient_treatments(id, patient_id, name, dose_text, frequency_text, "
+                        "route, since, prescribed_by, active, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            str(t.get("id") or f"t{idx + 1}"),
+                            uid,
+                            str(t.get("name") or ""),
+                            str(t.get("dose_text") or ""),
+                            str(t.get("frequency_text") or ""),
+                            str(t.get("route") or ""),
+                            str(t.get("since") or ""),
+                            str(t.get("prescribed_by") or ""),
+                            1 if t.get("active", True) else 0,
+                            idx,
+                            now,
+                        ),
+                    )
+            db._conn.commit()
+        return load(uid, db=db)
+
+    p = profile_path(uid)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
     return profile
@@ -131,8 +229,8 @@ def declared_days(entries: Iterable[Any], treatment: dict[str, Any]) -> int:
     return n
 
 
-def treatments_for_card(entries: list[Any], user_id: str = "demo") -> list[dict[str, Any]]:
-    prof = load(user_id)
+def treatments_for_card(entries: list[Any], user_id: str = "demo", db: Any = None) -> list[dict[str, Any]]:
+    prof = load(user_id, db=db)
     days_logged = len(entries)
     out = []
     for t in prof.get("treatments", []):

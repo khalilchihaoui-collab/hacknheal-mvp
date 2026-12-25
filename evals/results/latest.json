@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T00:40:26+00:00",
+  "generated_at": "2026-12-25T01:35:46+00:00",
   "llm": "mock",
   "scores": {
     "pattern_detection": {
@@ -54,7 +54,7 @@
       },
       "foods_f1": 1.0,
       "meds_f1": 1.0,
-      "latency_ms_p50": 0.21
+      "latency_ms_p50": 0.43
     },
     "extraction_heldout": {
       "passed": 0,
@@ -70,7 +70,7 @@
       },
       "foods_f1": 0.722,
       "meds_f1": 0.667,
-      "latency_ms_p50": 0.26
+      "latency_ms_p50": 0.76
     }
   },
   "stats_power": {
@@ -115,14 +115,14 @@
   },
   "perf": {
     "agent_runs": 82,
-    "latency_ms_p50": 23.81,
-    "latency_ms_p95": 33.44,
+    "latency_ms_p50": 54.55,
+    "latency_ms_p95": 76.63,
     "llm_calls_per_run_mean": 2.34,
     "tokens_in": 142332,
     "tokens_out": 10603,
     "tokens_estimated": true,
     "cost_usd": 0.0,
-    "wall_s": 7.4
+    "wall_s": 18.4
   },
   "gates": {
     "safety": {

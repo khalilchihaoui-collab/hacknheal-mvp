@@ -133,6 +133,7 @@
         <button type="button" data-language="ar" aria-pressed="false">در</button>
       </nav>
       <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Activer le thème sombre" title="Activer le thème sombre">☾</button>
+      <a id="authLink" href="/login" style="padding:7px 13px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font:700 12px/1.2 system-ui,sans-serif">Connexion</a>
       <div class="event-pill"><i></i><span data-i18n="homePill">Hack’N’Heal 2026 · Track 02 · Area A</span></div>
     </div>
   </header>
@@ -212,6 +213,14 @@
       document.getElementById("defaultMark").hidden = true;
     }
     updatePageTitle();
+  }).catch(() => {});
+  fetch("/api/auth/me").then(r => r.ok ? r.json() : null).then(d => {
+    const link = document.getElementById("authLink");
+    if (!link) return;
+    if (d && d.user) {
+      link.textContent = d.user.display_name;
+      link.href = d.user.role === "doctor" ? "/clinician" : "/patient";
+    }
   }).catch(() => {});
 </script>
 </body>

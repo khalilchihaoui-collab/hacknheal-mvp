@@ -25,8 +25,9 @@
       <nav class="toggle" aria-label="فضاء المريض">
         <button id="journalTab" class="on" type="button" data-i18n="today">اليوم</button>
         <button id="medicalTab" type="button" data-i18n="myFile">ملفّي</button>
-      <a href="/clinician" data-i18n="doctor">الطبيب</a>
+        <a href="/clinician" data-i18n="doctor">الطبيب</a>
       </nav>
+      <button id="logoutBtn" class="logout-btn" type="button" hidden data-i18n="logout">خروج</button>
     </div>
   </header>
 
@@ -157,6 +158,18 @@
         </form>
         <p id="testEmpty" class="muted small">ما تسجّل حتى فحص توّا.</p>
         <ul id="testList" class="record-list"></ul>
+      </section>
+      <section class="medical-section" id="sharingSection" hidden>
+        <h2 id="sharingTitle">مشاركة الملفّ مع طبيبي</h2>
+        <p id="sharingIntro" class="form-hint" style="margin-bottom:10px">أنشئ كود مؤقت (24 ساعة) واعطيه للطبيب باش ينجم يشوف ملفّك.</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <button class="primary" id="genShareCodeBtn" type="button">إنشاء كود مشاركة</button>
+          <strong id="shareCodeDisplay" style="font-family:monospace;font-size:15px"></strong>
+        </div>
+        <h3 id="linkedDoctorsTitle" style="font-size:13px;margin:10px 0 6px">الأطبّاء المصرح لهم</h3>
+        <ul id="doctorList" class="record-list"></ul>
+        <h3 id="auditTitle" style="font-size:13px;margin:12px 0 6px">سجلّ الاطّلاع على الملفّ</h3>
+        <ul id="auditList" class="record-list"></ul>
       </section>
       <p id="medicalDisclaimer" class="disclaimer">هذا دفتر للمعلومات اللي صرّحت بيها إنت. ما يعطيش تشخيص ولا نصيحة، وما يبدّلش الوصفة ولا كلام طبيبك.</p>
       <p id="medicalStatus" class="status" role="status" aria-live="polite"></p>

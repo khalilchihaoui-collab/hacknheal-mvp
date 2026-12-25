@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="fr" data-i18n-page="home">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F766E">
+<title>Wa3y · Connexion</title>
+<style>
+  :root{--accent:#08766d;--accent-soft:#DCEFEB;--accent-2:#e56b44;--ink:#16201f;--muted:#5e706b;
+        --line:rgba(22,32,31,.16);--cream:#e7eee8;--panel:#f4f8f4;--red:#B3261E}
+  html[data-theme="dark"]{color-scheme:dark;--ink:#E8EEEC;--muted:#A6B2AF;--line:rgba(255,255,255,.14);
+        --cream:#141B19;--panel:#202927;--accent:#24A99B;--accent-soft:#1C382B;--accent-2:#F08A68;--red:#FF8D82}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--cream);color:var(--ink);
+       font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Tahoma,sans-serif;
+       display:grid;place-items:center;padding:20px}
+  .wrap{width:min(480px,100%);background:var(--panel);border:1px solid var(--line);
+        border-radius:22px;padding:24px;box-shadow:0 20px 55px rgba(20,40,36,.1)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:20px;text-decoration:none;color:var(--ink)}
+  .brand img{width:32px;height:32px;border-radius:9px}
+  .actions{display:flex;gap:8px;align-items:center}
+  .lang-bar{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:999px}
+  .lang-bar button{border:0;background:transparent;color:var(--muted);padding:4px 8px;border-radius:999px;font:700 11px system-ui,sans-serif;cursor:pointer}
+  .lang-bar button[aria-pressed="true"]{background:var(--accent);color:#fff}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:var(--cream);margin-bottom:18px}
+  .tabs button{min-height:40px;border:0;border-radius:9px;background:transparent;font:650 14px inherit;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:var(--accent);color:#fff}
+  form{display:grid;gap:10px}
+  label{font-size:13px;font-weight:600;color:var(--muted)}
+  input,select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:0 12px;
+               background:var(--cream);color:var(--ink);font:inherit}
+  .role-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .role-opt{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;
+            background:var(--cream);cursor:pointer;font-weight:600;font-size:14px}
+  .role-opt input{width:auto;min-height:auto;margin:0}
+  .primary{min-height:46px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:700 15px inherit;cursor:pointer;margin-top:4px}
+  .primary:disabled{opacity:.55;cursor:not-allowed}
+  .err{color:var(--red);font-size:13px;min-height:18px;margin:2px 0 0}
+  .demo-box{margin-top:20px;padding-top:16px;border-top:1px dashed var(--line)}
+  .demo-box h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .demo-btn{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--cream);
+            color:var(--ink);font:600 12px/1.35 inherit;text-align:start;cursor:pointer}
+  .demo-btn:hover{border-color:var(--accent)}
+  .demo-btn small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
+  .seed-btn{width:100%;min-height:38px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft);
+            color:var(--ink);font:650 13px inherit;cursor:pointer}
+  .back{display:block;text-align:center;margin-top:14px;color:var(--muted);font-size:13px;text-decoration:none}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="top">
+    <a class="brand" href="/">
+      <img id="logo" src="/design/brand/logo.svg" alt="">
+      <span id="brandName">Wa3y</span>
+    </a>
+    <div class="actions">
+      <div class="lang-bar">
+        <button type="button" data-lang="fr" aria-pressed="true">FR</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-lang="ar" aria-pressed="false">در</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button id="tabLogin" class="on" type="button">Connexion</button>
+    <button id="tabRegister" type="button">Créer un compte</button>
+  </div>
+
+  <form id="authForm">
+    <div id="registerFields" hidden style="display:grid;gap:10px">
+      <label id="lblRole">Rôle</label>
+      <div class="role-grid">
+        <label class="role-opt"><input type="radio" name="role" value="patient" checked> <span id="lblPatientRole">Patient</span></label>
+        <label class="role-opt"><input type="radio" name="role" value="doctor"> <span id="lblDoctorRole">Médecin</span></label>
+      </div>
+      <label for="displayName" id="lblName">Nom affiché</label>
+      <input id="displayName" type="text" maxlength="80" placeholder="Ex. Ali D. / Dr. Amine">
+    </div>
+
+    <label for="email" id="lblEmail">Courriel</label>
+    <input id="email" type="email" required autocomplete="email" placeholder="nom@exemple.tn">
+
+    <label for="password" id="lblPassword">Mot de passe</label>
+    <input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="8 caractères minimum">
+
+    <p id="err" class="err" role="alert"></p>
+    <button id="submitBtn" class="primary" type="submit">Se connecter</button>
+  </form>
+
+  <section id="demoBox" class="demo-box" hidden>
+    <h2 id="lblDemoTitle">Comptes de test multi-patients / multi-médecins</h2>
+    <button id="seedDemoBtn" class="seed-btn" type="button">Initialiser les comptes démo</button>
+    <div class="demo-grid">
+      <button class="demo-btn" type="button" data-demo-email="ali@demo.wa3y">Ali D. (Patient)<small>80 jours · suivi diabète</small></button>
+      <button class="demo-btn" type="button" data-demo-email="salma@demo.wa3y">Salma K. (Patient)<small>18 jours · diabète type 1</small></button>
+      <button class="demo-btn" type="button" data-demo-email="dr.amine@demo.wa3y">Dr. Amine B.<small>Voit Ali + Salma</small></button>
+      <button class="demo-btn" type="button" data-demo-email="dr.leila@demo.wa3y">Dr. Leila M.<small>Voit Salma uniquement</small></button>
+    </div>
+  </section>
+
+  <a class="back" href="/" id="lblBack">← Retour à l'accueil</a>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  document.documentElement.dataset.theme = localStorage.getItem("wa3y_theme") === "dark" ? "dark" : "light";
+  const $ = (s) => document.querySelector(s);
+  const COPY = {
+    fr: {
+      dir: "ltr", title: "Connexion", loginTab: "Connexion", regTab: "Créer un compte",
+      role: "Rôle", patient: "Patient", doctor: "Médecin", name: "Nom affiché",
+      email: "Courriel", password: "Mot de passe", submitLogin: "Se connecter",
+      submitReg: "Créer mon compte", demoTitle: "Comptes de test multi-patients / multi-médecins",
+      seed: "Initialiser / charger les comptes démo", back: "← Retour à l'accueil",
+    },
+    en: {
+      dir: "ltr", title: "Sign in", loginTab: "Sign in", regTab: "Create account",
+      role: "Role", patient: "Patient", doctor: "Clinician", name: "Display name",
+      email: "Email", password: "Password", submitLogin: "Sign in",
+      submitReg: "Create account", demoTitle: "Multi-patient / multi-doctor demo accounts",
+      seed: "Initialize demo accounts", back: "← Back to home",
+    },
+    ar: {
+      dir: "rtl", title: "تسجيل الدخول", loginTab: "دخول", regTab: "حساب جديد",
+      role: "الصفة", patient: "مريض", doctor: "طبيب", name: "الاسم",
+      email: "البريد الإلكتروني", password: "كلمة السر", submitLogin: "دخول",
+      submitReg: "إنشاء الحساب", demoTitle: "حسابات تجريبية (مرضى و أطباء)",
+      seed: "تجهيز الحسابات التجريبية", back: "الرجوع للرئيسية ←",
+    },
+  };
+
+  let lang = localStorage.getItem("wa3y_language");
+  if (!COPY[lang]) lang = "fr";
+  let mode = "login";
+
+  function applyLang() {
+    const c = COPY[lang];
+    document.documentElement.lang = lang;
+    document.documentElement.dir = c.dir;
+    document.title = `Wa3y · ${c.title}`;
+    $("#tabLogin").textContent = c.loginTab;
+    $("#tabRegister").textContent = c.regTab;
+    $("#lblRole").textContent = c.role;
+    $("#lblPatientRole").textContent = c.patient;
+    $("#lblDoctorRole").textContent = c.doctor;
+    $("#lblName").textContent = c.name;
+    $("#lblEmail").textContent = c.email;
+    $("#lblPassword").textContent = c.password;
+    $("#submitBtn").textContent = mode === "login" ? c.submitLogin : c.submitReg;
+    $("#lblDemoTitle").textContent = c.demoTitle;
+    $("#seedDemoBtn").textContent = c.seed;
+    $("#lblBack").textContent = c.back;
+    document.querySelectorAll("[data-lang]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  }
+
+  function setMode(next) {
+    mode = next;
+    $("#tabLogin").classList.toggle("on", mode === "login");
+    $("#tabRegister").classList.toggle("on", mode === "register");
+    $("#registerFields").hidden = mode === "login";
+    $("#registerFields").style.display = mode === "login" ? "none" : "grid";
+    $("#err").textContent = "";
+    applyLang();
+  }
+
+  $("#tabLogin").addEventListener("click", () => setMode("login"));
+  $("#tabRegister").addEventListener("click", () => setMode("register"));
+  document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => {
+    lang = b.dataset.lang;
+    localStorage.setItem("wa3y_language", lang);
+    applyLang();
+  }));
+
+  function redirectAfterAuth(user) {
+    const params = new URLSearchParams(location.search);
+    const next = params.get("next");
+    if (next && ((user.role === "patient" && next.startsWith("/patient")) ||
+                 (user.role === "doctor" && next.startsWith("/clinician")))) {
+      location.href = next;
+      return;
+    }
+    location.href = user.role === "doctor" ? "/clinician" : "/patient";
+  }
+
+  async function postJson(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    return data;
+  }
+
+  $("#authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#err").textContent = "";
+    $("#submitBtn").disabled = true;
+    try {
+      const email = $("#email").value.trim();
+      const password = $("#password").value;
+      let data;
+      if (mode === "login") {
+        data = await postJson("/api/auth/login", { email, password });
+      } else {
+        const role = document.querySelector('input[name="role"]:checked').value;
+        const display_name = $("#displayName").value.trim();
+        data = await postJson("/api/auth/register", { email, password, role, display_name });
+      }
+      redirectAfterAuth(data.user);
+    } catch (err) {
+      $("#err").textContent = err.message;
+    } finally {
+      $("#submitBtn").disabled = false;
+    }
+  });
+
+  $("#seedDemoBtn").addEventListener("click", async () => {
+    $("#err").textContent = "";
+    $("#seedDemoBtn").disabled = true;
+    try {
+      await postJson("/api/seed/demo-accounts", {});
+      $("#seedDemoBtn").textContent = "✓ Comptes démo prêts (mot de passe : DemoPass123!)";
+    } catch (err) {
+      $("#err").textContent = err.message;
+    } finally {
+      $("#seedDemoBtn").disabled = false;
+    }
+  });
+
+  document.querySelectorAll("[data-demo-email]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      $("#err").textContent = "";
+      try {
+        await postJson("/api/seed/demo-accounts", {});
+        const data = await postJson("/api/auth/login", {
+          email: btn.dataset.demoEmail,
+          password: "DemoPass123!",
+        });
+        redirectAfterAuth(data.user);
+      } catch (err) {
+        $("#err").textContent = err.message;
+      }
+    });
+  });
+
+  fetch("/api/health").then((r) => r.json()).then((h) => {
+    $("#demoBox").hidden = !h.demo_accounts_enabled;
+  }).catch(() => {});
+
+  setMode("login");
+})();
+</script>
+</body>
+</html>

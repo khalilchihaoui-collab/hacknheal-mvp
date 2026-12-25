@@ -29,17 +29,26 @@
         <a href="/patient" data-i18n="patient">Patient</a>
         <span class="on" aria-current="page" data-i18n="clinician">Clinicien</span>
       </nav>
+      <button id="logoutBtn" class="logout-btn" type="button" hidden data-i18n="logout">Déconnexion</button>
     </div>
   </header>
 
   <div class="subbar">
     <div class="who">
       <strong data-i18n="consultation">Consultation</strong>
+      <select id="patientSelect" class="patient-select" aria-label="Patient suivi" hidden></select>
       <span id="patientName">—</span>
       <span class="dot">·</span>
       <span id="periodLabel">—</span>
     </div>
-    <span class="badge" title="La séparation des rôles est simulée pour la démonstration" data-i18n="simulatedSession">session simulée</span>
+    <div class="sub-actions">
+      <form id="linkForm" class="link-form" hidden>
+        <input id="linkCodeInput" type="text" maxlength="20" placeholder="Code WA3Y-XXXXXX" aria-label="Code patient">
+        <button type="submit" data-i18n="linkConfirm">Lier</button>
+      </form>
+      <a id="reportLink" class="badge" href="/report?user=demo" target="_blank" rel="noopener">A4 ↗</a>
+      <span id="doctorBadge" class="badge" title="La séparation des rôles est simulée pour la démonstration" data-i18n="simulatedSession">session simulée</span>
+    </div>
   </div>
 
   <main id="scroll">

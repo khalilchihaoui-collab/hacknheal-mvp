@@ -1,4 +1,4 @@
-Eval run 2026-12-17T00:40:26+00:00 - LLM backend: `mock`
+Eval run 2026-12-25T01:35:46+00:00 - LLM backend: `mock`
 
 | Suite | Passed | Score | Gate |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Before/after correct verdict: magnesium_effect 1.0, vitd_null 0.933 (n=30 each).
 
 Harness interventions over 82 agent runs: first draft ungrounded 0 (repaired in one turn 0, replaced by deterministic rendering 0), unsafe output blocked 0, step budget exhausted 0, tool errors 0/110 calls, right tool chosen 60/60.
 
-Perf: 82 agent runs, latency p50 23.81 ms / p95 33.44 ms, 2.34 LLM calls per run, tokens in/out 142332/10603 (estimated (chars/4)), cost $0.0, wall 7.4 s.
+Perf: 82 agent runs, latency p50 54.55 ms / p95 76.63 ms, 2.34 LLM calls per run, tokens in/out 142332/10603 (estimated (chars/4)), cost $0.0, wall 18.4 s.
 
 Failures:
 - pattern_detection sleep_headache/s2/q0: {"top": null, "expected": {"exposure": "short_sleep", "lags": [[0, 0]]}}

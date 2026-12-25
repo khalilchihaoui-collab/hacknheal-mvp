@@ -146,7 +146,7 @@ def _pct(x: float) -> str:
 # --------------------------------------------------------------------------- the card
 def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile: dict,
                flare_def: Optional[dict] = None, today: Optional[dt.date] = None,
-               user_id: str = "demo") -> dict[str, Any]:
+               user_id: str = "demo", db: Any = None) -> dict[str, Any]:
     fd = flare_def or analysis.DEFAULT_FLARE
     today = today or dt.date.today()
     entries = sorted(entries, key=lambda e: e.date)
@@ -160,6 +160,7 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
             "period": {"start": None, "end": None, "days_logged": 0, "coverage_pct": 0,
                        "longest_gap_days": 0},
             "profile": _profile_bits(profile),
+            "allergies": (profile.get("allergies_text") or "").strip(),
             "treatments": [], "reported": [], "not_reported": SYMPTOM_VOCAB,
             "meals_summary": {"days_with_meal_logged": 0, "by_type": {}},
             "flare_days": {"count": 0, "dates": []}, "patterns": [], "recent_change": None,
@@ -209,7 +210,8 @@ def build_card(entries: list[Any], facts: list[Any], flags: list[dict], profile:
             "longest_gap_days": progress.get("longest_gap_days", 0),
         },
         "profile": _profile_bits(profile),
-        "treatments": treatments.treatments_for_card(entries, user_id=user_id),
+        "allergies": (profile.get("allergies_text") or "").strip(),
+        "treatments": treatments.treatments_for_card(entries, user_id=user_id, db=db),
         "reported": reported,
         "not_reported": not_reported,
         "meals_summary": {"days_with_meal_logged": len(meals_days), "by_type": by_type},
@@ -602,7 +604,23 @@ def _next_seq(thread: list[dict]) -> int:
     return highest + 1
 
 
-def load_thread(user_id: str) -> list[dict]:
+def load_thread(user_id: str, *, doctor_id: str = "default", db: Any = None) -> list[dict]:
+    if db is not None:
+        with db._lock:
+            rows = db._conn.execute(
+                "SELECT msg_id, role, payload_json FROM doctor_messages "
+                "WHERE doctor_id=? AND patient_id=? ORDER BY seq",
+                (doctor_id, user_id),
+            ).fetchall()
+        out: list[dict] = []
+        for r in rows:
+            try:
+                payload = json.loads(r["payload_json"])
+            except ValueError:
+                continue
+            out.append({"id": r["msg_id"], "role": r["role"], **payload})
+        return out
+
     p = _thread_path()
     with _THREAD_LOCK:
         if not p.exists():
@@ -614,8 +632,47 @@ def load_thread(user_id: str) -> list[dict]:
         return data.get(user_id, [])
 
 
-def append_thread(user_id: str, question: str, reply: dict, limit: int = 40) -> list[dict]:
+def append_thread(
+    user_id: str,
+    question: str,
+    reply: dict,
+    limit: int = 40,
+    *,
+    doctor_id: str = "default",
+    db: Any = None,
+) -> list[dict]:
     """Persist the thread so the questions stay traceable between consultations."""
+    if db is not None:
+        from .db import utc_now_iso
+
+        now = utc_now_iso()
+        with db._lock:
+            existing = db._conn.execute(
+                "SELECT msg_id FROM doctor_messages WHERE doctor_id=? AND patient_id=? ORDER BY seq",
+                (doctor_id, user_id),
+            ).fetchall()
+            seq = _next_seq([{"id": r["msg_id"]} for r in existing])
+            q_id = f"m_{seq:03d}"
+            a_id = f"m_{seq:03d}b"
+            db._conn.execute(
+                "INSERT INTO doctor_messages(msg_id, doctor_id, patient_id, role, payload_json, created_at) "
+                "VALUES (?,?,?,?,?,?)",
+                (q_id, doctor_id, user_id, "doctor", json.dumps({"text": question}, ensure_ascii=False), now),
+            )
+            db._conn.execute(
+                "INSERT INTO doctor_messages(msg_id, doctor_id, patient_id, role, payload_json, created_at) "
+                "VALUES (?,?,?,?,?,?)",
+                (a_id, doctor_id, user_id, "ai", json.dumps(reply, ensure_ascii=False), now),
+            )
+            # Keep the most recent `limit` messages for this pair.
+            db._conn.execute(
+                "DELETE FROM doctor_messages WHERE doctor_id=? AND patient_id=? AND seq NOT IN ("
+                "SELECT seq FROM doctor_messages WHERE doctor_id=? AND patient_id=? ORDER BY seq DESC LIMIT ?)",
+                (doctor_id, user_id, doctor_id, user_id, limit),
+            )
+            db._conn.commit()
+        return load_thread(user_id, doctor_id=doctor_id, db=db)
+
     p = _thread_path()
     with _THREAD_LOCK:
         data: dict[str, list] = {}
@@ -635,7 +692,16 @@ def append_thread(user_id: str, question: str, reply: dict, limit: int = 40) -> 
         return thread
 
 
-def clear_thread(user_id: str) -> None:
+def clear_thread(user_id: str, *, doctor_id: str = "default", db: Any = None) -> None:
+    if db is not None:
+        with db._lock:
+            db._conn.execute(
+                "DELETE FROM doctor_messages WHERE doctor_id=? AND patient_id=?",
+                (doctor_id, user_id),
+            )
+            db._conn.commit()
+        return
+
     p = _thread_path()
     with _THREAD_LOCK:
         if not p.exists():

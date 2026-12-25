@@ -11,12 +11,21 @@
     if (!u) { u = "demo"; localStorage.setItem("wa3y_uid", u); }
     return u;
   })();
+  let currentUser = null;
+  let requireAuth = false;
 
   async function api(path, opts = {}) {
+    const isForm = opts.body instanceof FormData;
+    const headers = { "X-User-Id": UID, ...(opts.headers || {}) };
+    if (!isForm && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
     const res = await fetch(path, {
       ...opts,
-      headers: { "Content-Type": "application/json", "X-User-Id": UID, ...(opts.headers || {}) },
+      headers,
     });
+    if (res.status === 401 && requireAuth) {
+      location.href = "/login?next=" + encodeURIComponent("/patient");
+      throw new Error("Authentification requise");
+    }
     if (!res.ok) {
       let d = res.statusText;
       try { d = (await res.json()).detail || d; } catch { /* ignore */ }
@@ -114,7 +123,9 @@
     ul.innerHTML = "";
     const events = (entry && entry.events) || [];
     const note = entry && (entry.raw_text || entry.notes) ? (entry.raw_text || entry.notes) : "";
-    if (!events.length && !note && !journalPhotos.length) { empty.hidden = false; return; }
+    const serverAttachments = (entry && entry.attachments) || [];
+    const serverPhotos = serverAttachments.filter((a) => a.kind === "photo");
+    if (!events.length && !note && !journalPhotos.length && !serverPhotos.length) { empty.hidden = false; return; }
     empty.hidden = true;
     const locale = ({ ar: "ar-TN", fr: "fr-FR", en: "en-US" })[window.wa3yI18n.language];
     const timeQueues = new Map();
@@ -123,6 +134,7 @@
       if (!timeQueues.has(key)) timeQueues.set(key, []);
       timeQueues.get(key).push(item.recordedAt);
     });
+    const attById = new Map(serverAttachments.map((a) => [a.id, a]));
     events.forEach((ev) => {
       const li = document.createElement("li");
       const sev = ev.severity ? `<span class="sev">${esc(ev.severity)}/10</span>` : "";
@@ -134,9 +146,13 @@
       const detail = ev.value_g_l
         ? `${Number(ev.value_g_l).toFixed(2).replace(".", ",")} g/L`
         : esc(detailAr(ev.detail));
+      const att = ev.attachment_id ? attById.get(ev.attachment_id) : null;
+      const attHtml = att && att.kind === "photo"
+        ? `<a href="/api/media/${encodeURIComponent(att.id)}" target="_blank" rel="noopener"><img src="/api/media/${encodeURIComponent(att.id)}" alt="${esc(t("photo"))}" style="max-height:140px;border-radius:10px;margin-top:6px;display:block"></a>`
+        : "";
       li.innerHTML = `<time>${esc(ev.time || "--:--")}</time>
         <span><span class="k">${esc(t(KIND[ev.type] || "other"))}</span>
-        <span class="d"> · ${window.wa3yI18n.language === "ar" ? detail : (ev.value_g_l ? detail : esc(ev.detail || ""))}</span>${sev}${recordedLabel}</span>`;
+        <span class="d"> · ${window.wa3yI18n.language === "ar" ? detail : (ev.value_g_l ? detail : esc(ev.detail || ""))}</span>${sev}${recordedLabel}${attHtml}</span>`;
       ul.appendChild(li);
     });
     journalPhotos.forEach((photo) => {
@@ -632,13 +648,14 @@
               return;
             }
             button.disabled = true;
-            const recordedAt = new Date().toISOString();
             try {
-              await medicalRequest("journalPhotos", "readwrite", (store) => store.add({
-                id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                uid: UID, date: todayISO(), time: $("#photoTime").value || nowHM(),
-                note: $("#photoNote").value.trim(), image, recordedAt,
-              }));
+              const fd = new FormData();
+              fd.append("file", image);
+              fd.append("date", todayISO());
+              fd.append("time", $("#photoTime").value || nowHM());
+              fd.append("note", $("#photoNote").value.trim());
+              fd.append("category", "autre");
+              await api("/api/media/upload", { method: "POST", body: fd });
               closeSheet();
               $("#status").classList.remove("err");
               $("#status").textContent = t("photoStored");
@@ -895,7 +912,7 @@
       $("#profileWeight").value = profile.weight_kg ?? "";
       $("#profileHeight").value = profile.height_cm ?? "";
       $("#profileRegion").value = profile.region || "";
-      $("#profileAllergies").value = localStorage.getItem(`wa3y_allergies_${UID}`) || "";
+      $("#profileAllergies").value = profile.allergies_text ?? (localStorage.getItem(`wa3y_allergies_${UID}`) || "");
       patientProfileLoaded = true;
     } catch (error) {
       $("#medicalStatus").textContent = `${medicalText("profileLoadError")} (${error.message})`;
@@ -919,6 +936,7 @@
           weight_kg: numberOrNull("#profileWeight"),
           height_cm: numberOrNull("#profileHeight"),
           region: $("#profileRegion").value.trim(),
+          allergies_text: $("#profileAllergies").value.trim(),
         }),
       });
       localStorage.setItem(`wa3y_allergies_${UID}`, $("#profileAllergies").value.trim());
@@ -1169,5 +1187,73 @@
 
   $("#testDate").value = todayISO();
   applyMedicalLanguage();
-  refresh();
+
+  async function refreshSharing() {
+    if (!currentUser) return;
+    $("#sharingSection").hidden = false;
+    try {
+      const [docsOut, auditOut] = await Promise.all([api("/api/patient/doctors"), api("/api/audit?limit=15")]);
+      const dList = $("#doctorList");
+      dList.innerHTML = (docsOut.doctors || []).length
+        ? docsOut.doctors.map((d) => `<li class="record-item">
+            <button type="button" class="delete-record" data-revoke-doc="${esc(d.doctor_id)}" aria-label="Revoke">×</button>
+            <h3>${esc(d.display_name || d.email)}</h3>
+            <p>${esc(d.email)} · ${esc(d.linked_at.slice(0, 10))}</p></li>`).join("")
+        : `<li class="muted small">لا يوجد طبيب مرتبط حالياً.</li>`;
+      const aList = $("#auditList");
+      aList.innerHTML = (auditOut.logs || []).length
+        ? auditOut.logs.map((l) => `<li class="record-item">
+            <p><b>${esc(l.action)}</b> · ${esc(l.actor_name || l.actor_user_id)} (${esc(l.actor_role)}) · ${esc(l.at)}</p></li>`).join("")
+        : `<li class="muted small">—</li>`;
+    } catch { /* ignore */ }
+  }
+
+  $("#genShareCodeBtn")?.addEventListener("click", async () => {
+    try {
+      const out = await api("/api/patient/share-code", { method: "POST" });
+      $("#shareCodeDisplay").textContent = out.code;
+    } catch (e) {
+      $("#medicalStatus").textContent = e.message;
+      $("#medicalStatus").classList.add("err");
+    }
+  });
+
+  $("#doctorList")?.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-revoke-doc]");
+    if (!btn) return;
+    try {
+      await api(`/api/patient/doctors/${encodeURIComponent(btn.dataset.revokeDoc)}`, { method: "DELETE" });
+      await refreshSharing();
+    } catch (e) {
+      $("#medicalStatus").textContent = e.message;
+      $("#medicalStatus").classList.add("err");
+    }
+  });
+
+  $("#logoutBtn")?.addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    location.href = "/login";
+  });
+
+  (async () => {
+    try {
+      const h = await fetch("/api/health").then((r) => r.json());
+      requireAuth = Boolean(h.require_auth);
+      const meRes = await fetch("/api/auth/me");
+      if (meRes.ok) {
+        const me = await meRes.json();
+        currentUser = me.user;
+        if (currentUser.role === "doctor") {
+          location.href = "/clinician";
+          return;
+        }
+        $("#logoutBtn").hidden = false;
+        refreshSharing();
+      } else if (requireAuth) {
+        location.href = "/login?next=/patient";
+        return;
+      }
+    } catch { /* offline fallback */ }
+    refresh();
+  })();
 })();

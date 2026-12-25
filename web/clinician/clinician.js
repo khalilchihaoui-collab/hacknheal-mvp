@@ -57,6 +57,10 @@
     if (!u) { u = "demo"; localStorage.setItem("wa3y_uid", u); }
     return u;
   })();
+  let currentUser = null;
+  let requireAuth = false;
+  let selectedPatientId = sessionStorage.getItem("wa3y_selected_patient") || "";
+
   const EN_QUESTIONS = {
     "Quels sont les motifs rapportés ?": "What patterns are reported?",
     "Quelle est l’évolution sur les 14 derniers jours ?": "What changed over the last 14 days?",
@@ -67,16 +71,27 @@
     window.wa3yI18n.language === "en" ? EN_QUESTIONS[question] || question : question;
 
   async function api(path, opts = {}) {
+    const headers = { "Content-Type": "application/json", "X-User-Id": UID, ...(opts.headers || {}) };
+    if (selectedPatientId) headers["X-Patient-Id"] = selectedPatientId;
     const res = await fetch(path, {
       ...opts,
-      headers: { "Content-Type": "application/json", "X-User-Id": UID, ...(opts.headers || {}) },
+      headers,
     });
+    if (res.status === 401 && requireAuth) {
+      location.href = "/login?next=" + encodeURIComponent("/clinician");
+      throw new Error("Authentification requise");
+    }
     if (!res.ok) {
       let detail = res.statusText;
       try { detail = (await res.json()).detail || detail; } catch { /* ignore */ }
       throw new Error(detail);
     }
     return res.json();
+  }
+
+  function mediaUrl(id) {
+    const qs = selectedPatientId ? `?patient_id=${encodeURIComponent(selectedPatientId)}` : "";
+    return `/api/media/${encodeURIComponent(id)}${qs}`;
   }
 
   /* ---------------------------------------------------------------- brand */
@@ -141,7 +156,7 @@
         <small>${t("confidenceInterval")} : ${decimal(ci[0])} à ${decimal(ci[1])} · ${ci[0] <= 0 && ci[1] >= 0 ? t("uncertainInterval") : t("causalObservation")}</small>
         </div></aside>`;
     })() : "";
-    const allergies = (localStorage.getItem(`wa3y_allergies_${UID}`) || "").trim();
+    const allergies = (card.allergies ?? localStorage.getItem(`wa3y_allergies_${UID}`) ?? "").trim();
     const allergyPanel = `<section class="allergy-panel"><span class="allergy-icon" aria-hidden="true">!</span>
       <div><strong>${t("declaredAllergies")}</strong><p>${allergies ? esc(allergies) : t("noAllergyForBrowser")}</p>
       <small>${t("localProfile")}</small></div></section>`;
@@ -362,7 +377,7 @@
       if (playingBtn === audioBtn) { stopAudio(); return; }
       stopAudio();
       audioBtn.dataset.label = audioBtn.textContent;
-      player.src = `/api/media/${encodeURIComponent(id)}`;
+      player.src = mediaUrl(id);
       try {
         await player.play();
         playingBtn = audioBtn;
@@ -390,7 +405,7 @@
         imgBtn.classList.add("unavailable");
         imgBtn.textContent = t("mediaUnavailable");
       };
-      img.src = `/api/media/${encodeURIComponent(id)}`;
+      img.src = mediaUrl(id);
       return;
     }
 
@@ -485,39 +500,124 @@
   });
 
   /* ---------------------------------------------------------------- boot */
+  async function loadSelectedPatient() {
+    $("#thread").replaceChildren();
+    threadMessages = [];
+    if (!selectedPatientId && currentUser && currentUser.role === "doctor") {
+      $("#card").innerHTML = `<h2>${t("summary")}</h2><p class="muted">${t("noPatientsLinked")}</p>`;
+      $("#patientName").textContent = "—";
+      $("#periodLabel").textContent = "—";
+      return;
+    }
+    const rLink = $("#reportLink");
+    if (rLink) {
+      rLink.href = selectedPatientId
+        ? `/report?patient_id=${encodeURIComponent(selectedPatientId)}`
+        : `/report?user=${encodeURIComponent(UID)}`;
+    }
+    const [card, thread, entries, treatments, profile] = await Promise.all([
+      api("/api/doctor/card"),
+      api("/api/doctor/thread"),
+      api("/api/entries"),
+      api("/api/treatments"),
+      api("/api/profile"),
+    ]);
+    uiData.card = card;
+    uiData.profile = profile;
+    uiData.entries = entries.entries || [];
+    uiData.treatments = treatments.treatments || [];
+    threadMessages = thread.thread || [];
+    renderCard(uiData.card, uiData.profile);
+    renderHealthChart(uiData.entries, uiData.treatments);
+    threadMessages.forEach((m) => {
+      if (m.role === "doctor") $("#thread").appendChild(doctorBubble(displayedQuestion(m.text)));
+      else addAI(m);
+    });
+    if (!(thread.thread || []).length && !card.empty) {
+      // one deterministic opener, so the screen is never blank
+      const openerQuestion = "Quels sont les motifs rapportés ?";
+      const out = await api("/api/doctor/ask", {
+        method: "POST",
+        body: JSON.stringify({ question: openerQuestion }),
+      });
+      $("#thread").appendChild(doctorBubble(displayedQuestion(openerQuestion)));
+      threadMessages.push({ role: "doctor", text: openerQuestion });
+      threadMessages.push(out.message);
+      addAI(out.message);
+    }
+    scrollDown();
+  }
+
+  function renderPatientSelector(patients) {
+    const sel = $("#patientSelect");
+    if (!patients.length) {
+      sel.hidden = true;
+      selectedPatientId = "";
+      return;
+    }
+    sel.hidden = false;
+    if (!patients.some((p) => p.patient_id === selectedPatientId)) {
+      selectedPatientId = patients[0].patient_id;
+    }
+    sessionStorage.setItem("wa3y_selected_patient", selectedPatientId);
+    sel.innerHTML = patients.map((p) => {
+      const label = `${p.display_name || p.email} (${p.days_logged} j)`;
+      return `<option value="${esc(p.patient_id)}"${p.patient_id === selectedPatientId ? " selected" : ""}>${esc(label)}</option>`;
+    }).join("");
+  }
+
+  $("#patientSelect")?.addEventListener("change", async (e) => {
+    selectedPatientId = e.target.value;
+    sessionStorage.setItem("wa3y_selected_patient", selectedPatientId);
+    try { await loadSelectedPatient(); }
+    catch (err) { $("#card").innerHTML = `<h2>${t("error")}</h2><p class="muted">${esc(err.message)}</p>`; }
+  });
+
+  $("#linkForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("#linkCodeInput").value.trim();
+    if (!code) return;
+    try {
+      const out = await api("/api/doctor/link", { method: "POST", body: JSON.stringify({ code }) });
+      $("#linkCodeInput").value = "";
+      selectedPatientId = out.patient_id;
+      sessionStorage.setItem("wa3y_selected_patient", selectedPatientId);
+      renderPatientSelector(out.patients || []);
+      await loadSelectedPatient();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  $("#logoutBtn")?.addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    sessionStorage.removeItem("wa3y_selected_patient");
+    location.href = "/login";
+  });
+
   (async () => {
     try {
-      const [card, thread, entries, treatments, profile] = await Promise.all([
-        api("/api/doctor/card"),
-        api("/api/doctor/thread"),
-        api("/api/entries"),
-        api("/api/treatments"),
-        api("/api/profile"),
-      ]);
-      uiData.card = card;
-      uiData.profile = profile;
-      uiData.entries = entries.entries || [];
-      uiData.treatments = treatments.treatments || [];
-      threadMessages = thread.thread || [];
-      renderCard(uiData.card, uiData.profile);
-      renderHealthChart(uiData.entries, uiData.treatments);
-      threadMessages.forEach((m) => {
-        if (m.role === "doctor") $("#thread").appendChild(doctorBubble(displayedQuestion(m.text)));
-        else addAI(m);
-      });
-      if (!(thread.thread || []).length) {
-        // one deterministic opener, so the screen is never blank
-        const openerQuestion = "Quels sont les motifs rapportés ?";
-        const out = await api("/api/doctor/ask", {
-          method: "POST",
-          body: JSON.stringify({ question: openerQuestion }),
-        });
-        $("#thread").appendChild(doctorBubble(displayedQuestion(openerQuestion)));
-        threadMessages.push({ role: "doctor", text: openerQuestion });
-        threadMessages.push(out.message);
-        addAI(out.message);
+      const h = await fetch("/api/health").then((r) => r.json());
+      requireAuth = Boolean(h.require_auth);
+      const meRes = await fetch("/api/auth/me");
+      if (meRes.ok) {
+        const me = await meRes.json();
+        currentUser = me.user;
+        if (currentUser.role === "patient") {
+          location.href = "/patient";
+          return;
+        }
+        $("#logoutBtn").hidden = false;
+        $("#doctorBadge").textContent = currentUser.display_name || currentUser.email;
+        $("#doctorBadge").removeAttribute("data-i18n");
+        $("#linkForm").hidden = false;
+        const list = await api("/api/doctor/patients");
+        renderPatientSelector(list.patients || []);
+      } else if (requireAuth) {
+        location.href = "/login?next=/clinician";
+        return;
       }
-      scrollDown();
+      await loadSelectedPatient();
     } catch (e) {
       $("#card").innerHTML = `<h2>${t("error")}</h2><p class="muted">${esc(e.message)}</p>`;
     }

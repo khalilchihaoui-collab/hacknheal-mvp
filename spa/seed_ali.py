@@ -13,6 +13,7 @@ import random
 import struct
 import zlib
 from pathlib import Path
+from typing import Any
 
 from .memory import MemoryStore
 from .models import Entry
@@ -239,14 +240,90 @@ def _apply_demo_days(entries: list[Entry]) -> None:
         ]
 
 
-def seed(store: MemoryStore, user_id: str = "demo", seed_value: int = 42) -> int:
+def seed(store: MemoryStore, user_id: str = "demo", seed_value: int = 42, db: object = None) -> int:
     ensure_media()
-    treatments.save({**treatments.DEFAULT_PROFILE, "patient_id": user_id}, user_id=user_id)
+    treatments.save({**treatments.DEFAULT_PROFILE, "patient_id": user_id}, user_id=user_id, db=db)
     store.clear_user(user_id)
     n = store.add_entries(user_id, generate(seed_value))
     store.set_flag(user_id, "2026-10-03", "impossible de sortir du lit")
     store.set_flag(user_id, "2026-11-21", "glycémie basse le matin")
     return n
+
+
+def seed_multi_user_demo(store: MemoryStore, db: Any) -> dict[str, Any]:
+    """Create 2 demo patients and 2 demo doctors with distinct consent links."""
+    from . import auth
+
+    demo_pw = "DemoPass123!"
+    accounts = [
+        ("ali@demo.wa3y", "patient", "Ali D.", "demo_ali"),
+        ("salma@demo.wa3y", "patient", "Salma K.", "demo_salma"),
+        ("dr.amine@demo.wa3y", "doctor", "Dr. Amine B.", "doc_amine"),
+        ("dr.leila@demo.wa3y", "doctor", "Dr. Leila M.", "doc_leila"),
+    ]
+    created: list[str] = []
+    for email, role, name, uid in accounts:
+        with db._lock:
+            exists = db._conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+        if not exists:
+            auth.register_user(db, email, demo_pw, role, name, user_id=uid)
+            created.append(email)
+
+    if not store.get_entries("demo_ali"):
+        seed(store, "demo_ali", seed_value=42, db=db)
+
+    if not store.get_entries("demo_salma"):
+        salma_profile = {
+            "patient_id": "demo_salma",
+            "display_name": "Salma K.",
+            "age": 34,
+            "diabetes_type": "type1",
+            "weight_kg": 61.5,
+            "height_cm": 165,
+            "region": "Tunis",
+            "language": "ar-TN",
+            "flare_definition": "fatigue >= 6",
+            "allergies_text": "Pénicilline",
+            "treatments": [
+                {
+                    "id": "s1",
+                    "name": "Insuline rapide",
+                    "dose_text": "6 UI avant repas",
+                    "frequency_text": "3 fois par jour",
+                    "route": "injection",
+                    "since": "2022-05",
+                    "prescribed_by": "endocrinologue",
+                    "active": True,
+                }
+            ],
+        }
+        treatments.save(salma_profile, user_id="demo_salma", db=db)
+        salma_entries = [
+            Entry(
+                date=dt.date(2026, 11, 20) + dt.timedelta(days=i),
+                symptoms={"fatigue": 4 + (i % 4), "headache": 6 if i % 5 == 0 else 2},
+                sleep_hours=5.0 if i % 4 == 0 else 7.2,
+                exertion=5,
+                glycemie_g_l=round(1.05 + (i % 5) * 0.12, 2),
+                meds=["insuline rapide"],
+                meds_taken=[{"treatment_id": "s1", "time": "08:00", "declared": True}],
+                raw_text="اليوم تعبت شوية الصباح" if i % 4 == 0 else "نهار عادي",
+            )
+            for i in range(18)
+        ]
+        store.add_entries("demo_salma", salma_entries)
+
+    # Dr. Amine sees both Ali and Salma; Dr. Leila sees only Salma.
+    auth.link_doctor_patient(db, "doc_amine", "demo_ali", "DEMO-ALI")
+    auth.link_doctor_patient(db, "doc_amine", "demo_salma", "DEMO-SALMA")
+    auth.link_doctor_patient(db, "doc_leila", "demo_salma", "DEMO-SALMA")
+
+    return {
+        "created": created,
+        "accounts": [
+            {"email": e, "role": r, "display_name": n} for e, r, n, _ in accounts
+        ],
+    }
 
 
 if __name__ == "__main__":

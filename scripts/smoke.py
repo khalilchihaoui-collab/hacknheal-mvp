@@ -23,6 +23,7 @@ _tmp = Path(tempfile.mkdtemp(prefix="wa3y_smoke_"))
 os.environ["SPA_DB_PATH"] = str(_tmp / "smoke.db")
 os.environ["SPA_PROFILE_PATH"] = str(_tmp / "profile.json")
 os.environ["SPA_THREAD_PATH"] = str(_tmp / "doctor_thread.json")
+os.environ["SPA_REQUIRE_AUTH"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

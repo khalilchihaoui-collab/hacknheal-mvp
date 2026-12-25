@@ -137,6 +137,13 @@
       siteThighLeft: "Cuisse gauche", siteThighRight: "Cuisse droite",
       decreaseInjection: (label) => `Retirer une injection de ${label}`,
       increaseInjection: (label) => `Ajouter une injection à ${label}`,
+      logout: "Déconnexion",
+      noPatientsLinked: "Aucun patient lié pour le moment.",
+      linkByCode: "+ Code patient",
+      linkPlaceholder: "Code WA3Y-XXXXXX",
+      linkConfirm: "Lier",
+      linkSuccess: "Patient ajouté à votre liste.",
+      selectPatient: "Patient suivi",
     },
     en: {
       language: "Language", langFr: "Français", langEn: "English", langAr: "الدارجة",
@@ -273,6 +280,13 @@
       siteThighLeft: "Left thigh", siteThighRight: "Right thigh",
       decreaseInjection: (label) => `Remove one injection from ${label}`,
       increaseInjection: (label) => `Add one injection to ${label}`,
+      logout: "Sign out",
+      noPatientsLinked: "No linked patients yet.",
+      linkByCode: "+ Patient code",
+      linkPlaceholder: "Code WA3Y-XXXXXX",
+      linkConfirm: "Link",
+      linkSuccess: "Patient added to your list.",
+      selectPatient: "Patient",
     },
     ar: {
       language: "اللغة", langFr: "Français", langEn: "English", langAr: "الدارجة",
@@ -367,6 +381,7 @@
       siteThighLeft: "فخذ يسار", siteThighRight: "فخذ يمين",
       decreaseInjection: (label) => `نقص حقنة من ${label}`,
       increaseInjection: (label) => `زيد حقنة في ${label}`,
+      logout: "خروج",
     },
   };
 
